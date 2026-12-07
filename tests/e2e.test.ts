@@ -316,5 +316,18 @@ describe("Fly402 — Full x402 v2, Dual-Affiliate & MCP E2E Suite", () => {
     expect(routeHtml).toContain("Istanbul (IST)");
     expect(guideHtml).toContain("application/ld+json");
     expect(guideHtml).toContain("clawhub install fly402-flights");
+
+    // Verify human-first travel UI & public search routes
+    const [homeHtml, acJson, stealsJson] = await Promise.all([
+      fetch(`${serverUrl}/`).then((r) => r.text()),
+      fetch(`${serverUrl}/api/public/airports?q=ist`).then((r) => r.json()),
+      fetch(`${serverUrl}/api/public/steal-deals?origin=IST`).then((r) => r.json()),
+    ]);
+    expect(homeHtml).toContain("impact-site-verification");
+    expect(homeHtml).toContain("Search Flights");
+    expect(homeHtml).toContain("Today's Live Flight Steals");
+    expect(acJson.matches.some((m: { iata: string }) => m.iata === "IST")).toBe(true);
+    expect(stealsJson.deals.length).toBeGreaterThan(0);
+    expect(stealsJson.deals[0].bookingLinks.travelpayouts.url).toContain("599123");
   });
 });

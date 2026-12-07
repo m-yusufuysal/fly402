@@ -17,14 +17,16 @@ import {
   buildOpenApiSpec,
   buildSkillMarkdown,
   buildWellKnownX402,
-  renderLandingHtml,
 } from "./discovery.js";
+import { buildFlightAffiliateLinks } from "./affiliate.js";
+import { getAirportByIata, haversineDistanceKm } from "./airports.js";
 import {
   buildRobotsTxt,
   buildSitemapXml,
   renderGeoGuideHtml,
   renderRoutePageHtml,
 } from "./geo.js";
+import { renderHumanTravelUiHtml } from "./web-ui.js";
 import {
   detectWalletCapableSignal,
   extractPayerFromPaymentHeader,
@@ -47,6 +49,7 @@ import {
 } from "./schemas.js";
 import {
   buildFreeSamplesPayload,
+  computeFlightDealMetrics,
   runAirportResolve,
   runCheapestDates,
   runFlightDealScore,
@@ -358,7 +361,182 @@ export function createApp(options: CreateAppOptions): Express {
   app.get("/", (req, res) => {
     const t0 = Date.now();
     res.setHeader("Content-Type", "text/html; charset=utf-8");
-    res.send(renderLandingHtml(config));
+    res.send(renderHumanTravelUiHtml(config));
+    trackFree(req, t0);
+  });
+
+  // ---------------------------------------------------------------------------
+  // Free Cached Public Endpoints for the Human Travel UI (Affiliate Monetized)
+  // ---------------------------------------------------------------------------
+  app.get("/api/public/airports", (req, res) => {
+    const t0 = Date.now();
+    const q = String(req.query.q || "").trim();
+    if (q.length < 2) {
+      res.json({ matches: [] });
+      trackFree(req, t0);
+      return;
+    }
+    const result = runAirportResolve({ query: q, limit: 6 });
+    res.json(result);
+    trackFree(req, t0);
+  });
+
+  app.get("/api/public/flights", async (req, res) => {
+    const t0 = Date.now();
+    const origin = String(req.query.origin || "").trim().toUpperCase();
+    const destination = String(req.query.destination || "").trim().toUpperCase();
+    const departDate = String(req.query.departDate || "").trim();
+    const adults = Math.max(1, Math.min(9, Number(req.query.adults || 1) || 1));
+    const parsed = FlightSearchRequestSchema.safeParse({
+      origin,
+      destination,
+      departDate,
+      adults,
+      nonStop: false,
+      currency: "USD",
+    });
+    if (!parsed.success) {
+      res.status(400).json({ error: "INVALID_QUERY", details: parsed.error.flatten() });
+      return;
+    }
+    const cacheKey = `pub:flights:${origin}:${destination}:${departDate}:${adults}`;
+    const cached = cache.get(cacheKey);
+    if (cached) {
+      res.json(cached);
+      trackFree(req, t0);
+      return;
+    }
+    try {
+      const result = await runFlightSearch(parsed.data, serviceDeps);
+      cache.set(cacheKey, result, 10 * 60 * 1000);
+      res.json(result);
+    } catch {
+      res.json({ count: 0, offers: [] });
+    }
+    trackFree(req, t0);
+  });
+
+  app.get("/api/public/hotels", async (req, res) => {
+    const t0 = Date.now();
+    const cityOrIata = String(req.query.city || "").trim();
+    const checkIn = String(req.query.checkIn || "").trim();
+    const checkOut = String(req.query.checkOut || "").trim();
+    const guests = Math.max(1, Math.min(10, Number(req.query.guests || 2) || 2));
+    const parsed = HotelDealsRequestSchema.safeParse({
+      cityOrIata,
+      checkIn,
+      checkOut,
+      guests,
+    });
+    if (!parsed.success) {
+      res.status(400).json({ error: "INVALID_QUERY", details: parsed.error.flatten() });
+      return;
+    }
+    const cacheKey = `pub:hotels:${cityOrIata.toLowerCase()}:${checkIn}:${checkOut}:${guests}`;
+    const cached = cache.get(cacheKey);
+    if (cached) {
+      res.json(cached);
+      trackFree(req, t0);
+      return;
+    }
+    try {
+      const result = await runHotelDeals(parsed.data, serviceDeps);
+      cache.set(cacheKey, result, 15 * 60 * 1000);
+      res.json(result);
+    } catch {
+      res.json({ count: 0, hotels: [] });
+    }
+    trackFree(req, t0);
+  });
+
+  const STEAL_HUB_DESTINATIONS: Record<string, string[]> = {
+    IST: ["LHR", "CDG", "FCO", "AMS", "DXB", "BCN"],
+    LHR: ["IST", "CDG", "BCN", "FCO", "JFK", "DXB"],
+    DXB: ["IST", "LHR", "BKK", "FCO", "CDG", "SIN"],
+    JFK: ["LHR", "CDG", "FCO", "IST", "BCN", "MIA"],
+  };
+
+  app.get("/api/public/steal-deals", async (req, res) => {
+    const t0 = Date.now();
+    const origin = String(req.query.origin || "IST").trim().toUpperCase().slice(0, 3);
+    const cacheKey = `pub:steals:${origin}`;
+    const cached = cache.get(cacheKey);
+    if (cached) {
+      res.json(cached);
+      trackFree(req, t0);
+      return;
+    }
+
+    const dests = STEAL_HUB_DESTINATIONS[origin] ?? STEAL_HUB_DESTINATIONS.IST;
+    const fetcher = fetchImpl ?? fetch;
+    const token = config.upstream.travelpayoutsApiToken;
+    const originAirport = getAirportByIata(origin);
+    const deals: Array<{
+      origin: string;
+      destination: string;
+      destinationCity: string;
+      airline: string;
+      stops: number;
+      departDate: string;
+      price: number;
+      dealGrade: string;
+      bookingLinks: ReturnType<typeof buildFlightAffiliateLinks>;
+    }> = [];
+
+    if (token) {
+      await Promise.all(
+        dests.map(async (dest) => {
+          try {
+            const url = `https://api.travelpayouts.com/aviasales/v3/prices_for_dates?origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(dest)}&currency=usd&limit=1&sorting=price&token=${encodeURIComponent(token)}`;
+            const r = await fetcher(url, { headers: { Accept: "application/json" } });
+            if (!r.ok) return;
+            const json = (await r.json()) as {
+              data?: Array<{
+                price?: number;
+                airline?: string;
+                transfers?: number;
+                departure_at?: string;
+              }>;
+            };
+            const best = json.data?.[0];
+            if (!best || typeof best.price !== "number" || best.price <= 0) return;
+            const depDate = (best.departure_at || "").slice(0, 10) || new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+            const destAirport = getAirportByIata(dest);
+            const distKm = originAirport && destAirport ? haversineDistanceKm(originAirport, destAirport) : 2200;
+            const score = computeFlightDealMetrics({
+              distanceKm: distKm,
+              priceUsd: best.price,
+              roundTrip: false,
+              stops: best.transfers ?? 0,
+              cabin: "economy",
+            });
+            deals.push({
+              origin,
+              destination: dest,
+              destinationCity: destAirport?.city ?? dest,
+              airline: best.airline || "Airline",
+              stops: best.transfers ?? 0,
+              departDate: depDate,
+              price: best.price,
+              dealGrade: score.dealGrade,
+              bookingLinks: buildFlightAffiliateLinks(
+                { origin, destination: dest, departDate: depDate, adults: 1 },
+                config.affiliate
+              ),
+            });
+          } catch {
+            // Skip failed route cleanly
+          }
+        })
+      );
+    }
+
+    deals.sort((a, b) => a.price - b.price);
+    const payload = { origin, count: deals.length, deals };
+    if (deals.length > 0) {
+      cache.set(cacheKey, payload, 30 * 60 * 1000);
+    }
+    res.json(payload);
     trackFree(req, t0);
   });
 
