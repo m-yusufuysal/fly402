@@ -356,6 +356,13 @@ export function createApp(options: CreateAppOptions): Express {
     trackFree(req, t0);
   });
 
+  const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#070b14"/><path d="M52 18L12 31l15 6 6 15 19-34z" fill="#38bdf8"/><path d="M27 37l25-19-19 34-6-15z" fill="#34d399"/></svg>`;
+  app.get(["/favicon.svg", "/favicon.ico"], (_req, res) => {
+    res.setHeader("Content-Type", "image/svg+xml");
+    res.setHeader("Cache-Control", "public, max-age=86400");
+    res.send(FAVICON_SVG);
+  });
+
   app.get("/api/v1/health", (req, res) => {
     const t0 = Date.now();
     res.json({
