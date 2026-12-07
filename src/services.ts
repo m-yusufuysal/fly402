@@ -602,7 +602,7 @@ export interface HotelDealsResponse {
   checkOut: string;
   nights: number;
   guests: number;
-  providerUsed: "amadeus" | "hotellook";
+  providerUsed: "amadeus" | "xotelo" | "hotellook";
   count: number;
   cheapestPerNightUsd: number;
   hotels: HotelDealItem[];
@@ -743,7 +743,157 @@ export async function runHotelDeals(
     }
   }
 
-  // 2) Secondary: Hotellook cache API
+  // 2) Secondary: Xotelo live multi-vendor hotel rates (zero API key, 35+ major global hubs)
+  const XOTELO_LOCATION_BY_KEY: Record<string, string> = {
+    IST: "g293974", SAW: "g293974", ISTANBUL: "g293974",
+    AYT: "g297962", ANTALYA: "g297962",
+    ESB: "g298656", ANKARA: "g298656",
+    ADB: "g298006", IZMIR: "g298006",
+    LHR: "g186338", LGW: "g186338", STN: "g186338", LONDON: "g186338",
+    CDG: "g187147", ORY: "g187147", PARIS: "g187147",
+    JFK: "g60763", EWR: "g60763", LGA: "g60763", "NEW YORK": "g60763",
+    DXB: "g295424", DUBAI: "g295424",
+    AUH: "g294013", "ABU DHABI": "g294013",
+    DOH: "g294009", DOHA: "g294009",
+    FCO: "g187791", ROME: "g187791",
+    MXP: "g187849", MILAN: "g187849",
+    BCN: "g187497", BARCELONA: "g187497",
+    MAD: "g187514", MADRID: "g187514",
+    AMS: "g188590", AMSTERDAM: "g188590",
+    FRA: "g187337", FRANKFURT: "g187337",
+    BER: "g187323", BERLIN: "g187323",
+    MUC: "g187309", MUNICH: "g187309",
+    VIE: "g190454", VIENNA: "g190454",
+    PRG: "g274707", PRAGUE: "g274707",
+    ATH: "g189400", ATHENS: "g189400",
+    LIS: "g189158", LISBON: "g189158",
+    ZRH: "g188113", ZURICH: "g188113",
+    DUB: "g186605", DUBLIN: "g186605",
+    BKK: "g293916", BANGKOK: "g293916",
+    HND: "g298184", NRT: "g298184", TOKYO: "g298184",
+    SIN: "g294265", SINGAPORE: "g294265",
+    ICN: "g294197", SEOUL: "g294197",
+    HKG: "g294217", "HONG KONG": "g294217",
+    SYD: "g255060", SYDNEY: "g255060",
+    LAX: "g32655", "LOS ANGELES": "g32655",
+    SFO: "g60713", "SAN FRANCISCO": "g60713",
+    MIA: "g34438", MIAMI: "g34438",
+    ORD: "g35805", CHICAGO: "g35805",
+    YYZ: "g155019", TORONTO: "g155019",
+    CAI: "g294201", CAIRO: "g294201",
+  };
+  const xoteloLocationKey =
+    (cityCode ? XOTELO_LOCATION_BY_KEY[cityCode] : undefined) ??
+    XOTELO_LOCATION_BY_KEY[locationQuery.trim().toUpperCase()] ??
+    XOTELO_LOCATION_BY_KEY[input.cityOrIata.trim().toUpperCase()];
+
+  if (xoteloLocationKey) {
+    try {
+      const listRes = await fetchImpl(
+        `https://data.xotelo.com/api/list?location_key=${encodeURIComponent(xoteloLocationKey)}&offset=0&limit=6`,
+        { headers: { Accept: "application/json" } }
+      );
+      if (listRes.ok) {
+        const listJson = (await listRes.json()) as {
+          result?: {
+            list?: Array<{
+              key?: string;
+              name?: string;
+              review_summary?: { rating?: number };
+            }>;
+          };
+        };
+        const items = (listJson.result?.list ?? []).filter(
+          (h): h is { key: string; name: string; review_summary?: { rating?: number } } =>
+            typeof h.key === "string" && typeof h.name === "string"
+        );
+        const rateResults = await Promise.all(
+          items.slice(0, 5).map(async (h) => {
+            try {
+              const rateUrl = new URL("https://data.xotelo.com/api/rates");
+              rateUrl.searchParams.set("hotel_key", h.key);
+              rateUrl.searchParams.set("chk_in", input.checkIn);
+              rateUrl.searchParams.set("chk_out", input.checkOut);
+              rateUrl.searchParams.set("currency", "USD");
+              const rRes = await fetchImpl(rateUrl.toString(), {
+                headers: { Accept: "application/json" },
+              });
+              if (!rRes.ok) return null;
+              const rJson = (await rRes.json()) as {
+                result?: { rates?: Array<{ rate?: number; name?: string }> };
+              };
+              const validRates = (rJson.result?.rates ?? [])
+                .map((x) => Number(x.rate))
+                .filter((n) => Number.isFinite(n) && n > 0);
+              if (validRates.length === 0) return null;
+              const bestNightly = Math.min(...validRates);
+              return { hotel: h, bestNightly };
+            } catch {
+              return null;
+            }
+          })
+        );
+
+        const xoteloHotels: HotelDealItem[] = [];
+        for (const entry of rateResults) {
+          if (!entry) continue;
+          const pricePerNightUsd = Number(entry.bestNightly.toFixed(2));
+          if (input.maxPricePerNightUsd && pricePerNightUsd > input.maxPricePerNightUsd) {
+            continue;
+          }
+          const rating = entry.hotel.review_summary?.rating ?? 4.2;
+          const stars = rating >= 4.7 ? 5 : rating >= 4.1 ? 4 : 3;
+          xoteloHotels.push({
+            hotelId: entry.hotel.key,
+            hotelName: entry.hotel.name,
+            stars,
+            location: locationQuery,
+            nights,
+            totalPriceUsd: Number((pricePerNightUsd * nights).toFixed(2)),
+            pricePerNightUsd,
+            dealGrade: gradeHotelDeal(pricePerNightUsd, stars),
+            bookingLinks: buildHotelAffiliateLinks(
+              {
+                cityOrIata: locationQuery,
+                hotelName: entry.hotel.name,
+                hotelId: entry.hotel.key,
+                checkIn: input.checkIn,
+                checkOut: input.checkOut,
+                guests: input.guests,
+                referrerWallet: input.referrerWallet,
+              },
+              deps.affiliate
+            ),
+          });
+        }
+
+        if (xoteloHotels.length > 0) {
+          xoteloHotels.sort((a, b) => a.pricePerNightUsd - b.pricePerNightUsd);
+          const body = {
+            schemaVersion: "1.0.0" as const,
+            endpoint: "hotel-deals" as const,
+            cityOrIata: input.cityOrIata,
+            checkIn: input.checkIn,
+            checkOut: input.checkOut,
+            nights,
+            guests: input.guests,
+            providerUsed: "xotelo" as const,
+            count: xoteloHotels.length,
+            cheapestPerNightUsd: xoteloHotels[0].pricePerNightUsd,
+            hotels: xoteloHotels,
+          };
+          return {
+            ...body,
+            attestation: computeSha256Attestation(body),
+          };
+        }
+      }
+    } catch {
+      // Fall through to legacy Hotellook or Paid-on-Proof 503
+    }
+  }
+
+  // 3) Fallback: Hotellook cache API
   try {
     const url = new URL("https://engine.hotellook.com/api/v2/cache.json");
     url.searchParams.set("location", locationQuery);
