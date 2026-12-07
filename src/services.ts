@@ -602,7 +602,7 @@ export interface HotelDealsResponse {
   checkOut: string;
   nights: number;
   guests: number;
-  providerUsed: "hotellook";
+  providerUsed: "amadeus" | "hotellook";
   count: number;
   cheapestPerNightUsd: number;
   hotels: HotelDealItem[];
@@ -633,7 +633,117 @@ export async function runHotelDeals(
   const nights = diffDays(input.checkIn, input.checkOut);
   const resolvedAirport = getAirportByIata(input.cityOrIata);
   const locationQuery = resolvedAirport ? resolvedAirport.city : input.cityOrIata;
+  const cityCode = resolvedAirport
+    ? resolvedAirport.iata
+    : /^[A-Za-z]{3}$/.test(input.cityOrIata.trim())
+      ? input.cityOrIata.trim().toUpperCase()
+      : null;
 
+  // 1) Primary: Amadeus Hotel List + Hotel Offers v3 (live GDS hotel inventory)
+  if (cityCode && deps.upstream.amadeusClientId && deps.upstream.amadeusClientSecret) {
+    try {
+      const token = await getAmadeusAccessToken(deps.upstream, fetchImpl);
+      if (token) {
+        const baseUrl = getAmadeusBaseUrl(deps.upstream.amadeusEnv);
+        const listRes = await fetchImpl(
+          `${baseUrl}/v1/reference-data/locations/hotels/by-city?cityCode=${encodeURIComponent(cityCode)}&radius=15&radiusUnit=KM`,
+          { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } }
+        );
+        if (listRes.ok) {
+          const listJson = (await listRes.json()) as {
+            data?: Array<{ hotelId?: string; name?: string }>;
+          };
+          const hotelIds = (listJson.data ?? [])
+            .map((h) => h.hotelId)
+            .filter((id): id is string => typeof id === "string" && id.length > 0)
+            .slice(0, 12);
+
+          if (hotelIds.length > 0) {
+            const offersUrl = new URL(`${baseUrl}/v3/shopping/hotel-offers`);
+            offersUrl.searchParams.set("hotelIds", hotelIds.join(","));
+            offersUrl.searchParams.set("adults", String(input.guests));
+            offersUrl.searchParams.set("checkInDate", input.checkIn);
+            offersUrl.searchParams.set("checkOutDate", input.checkOut);
+            offersUrl.searchParams.set("currency", "USD");
+
+            const offersRes = await fetchImpl(offersUrl.toString(), {
+              headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+            });
+            if (offersRes.ok) {
+              const offersJson = (await offersRes.json()) as {
+                data?: Array<{
+                  hotel?: { hotelId?: string; name?: string; rating?: string };
+                  offers?: Array<{ price?: { total?: string; currency?: string } }>;
+                }>;
+              };
+              const amadeusHotels: HotelDealItem[] = [];
+              for (const entry of offersJson.data ?? []) {
+                const hName = entry.hotel?.name;
+                const hId = entry.hotel?.hotelId ?? hName;
+                const totalStr = entry.offers?.[0]?.price?.total;
+                const totalPrice = totalStr ? Number(totalStr) : NaN;
+                if (!hName || !Number.isFinite(totalPrice) || totalPrice <= 0) continue;
+
+                const pricePerNightUsd = Number((totalPrice / nights).toFixed(2));
+                if (input.maxPricePerNightUsd && pricePerNightUsd > input.maxPricePerNightUsd) {
+                  continue;
+                }
+                const parsedStars = Number(entry.hotel?.rating);
+                const stars = Number.isFinite(parsedStars) && parsedStars >= 1 && parsedStars <= 5 ? parsedStars : 4;
+                amadeusHotels.push({
+                  hotelId: hId ?? hName,
+                  hotelName: hName,
+                  stars,
+                  location: locationQuery,
+                  nights,
+                  totalPriceUsd: Number(totalPrice.toFixed(2)),
+                  pricePerNightUsd,
+                  dealGrade: gradeHotelDeal(pricePerNightUsd, stars),
+                  bookingLinks: buildHotelAffiliateLinks(
+                    {
+                      cityOrIata: locationQuery,
+                      hotelName: hName,
+                      hotelId: hId,
+                      checkIn: input.checkIn,
+                      checkOut: input.checkOut,
+                      guests: input.guests,
+                      referrerWallet: input.referrerWallet,
+                    },
+                    deps.affiliate
+                  ),
+                });
+              }
+
+              if (amadeusHotels.length > 0) {
+                amadeusHotels.sort((a, b) => a.pricePerNightUsd - b.pricePerNightUsd);
+                const body = {
+                  schemaVersion: "1.0.0" as const,
+                  endpoint: "hotel-deals" as const,
+                  cityOrIata: input.cityOrIata,
+                  checkIn: input.checkIn,
+                  checkOut: input.checkOut,
+                  nights,
+                  guests: input.guests,
+                  providerUsed: "amadeus" as const,
+                  count: amadeusHotels.length,
+                  cheapestPerNightUsd: amadeusHotels[0].pricePerNightUsd,
+                  hotels: amadeusHotels,
+                };
+                return {
+                  ...body,
+                  attestation: computeSha256Attestation(body),
+                };
+              }
+            }
+          }
+        }
+      }
+    } catch {
+      // Fall through to secondary provider or Paid-on-Proof 503
+    }
+  }
+
+  // 2) Secondary: Hotellook cache API
   try {
     const url = new URL("https://engine.hotellook.com/api/v2/cache.json");
     url.searchParams.set("location", locationQuery);
