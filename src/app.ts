@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import express, { type Express, type NextFunction, type Request, type Response } from "express";
 import { paymentMiddleware } from "x402-express";
 import { BoundedTtlCache } from "./cache.js";
@@ -328,7 +329,7 @@ export function createApp(options: CreateAppOptions): Express {
     );
     res.setHeader(
       "Access-Control-Expose-Headers",
-      "PAYMENT-REQUIRED, PAYMENT-RESPONSE, X-PAYMENT-RESPONSE, X-Payment-Verified, X-Fly402-Schema-Valid"
+      "PAYMENT-REQUIRED, PAYMENT-RESPONSE, X-PAYMENT-RESPONSE, X-Payment-Verified, X-Fly402-Schema-Valid, X-Offer-Receipt-Hash, X-Idempotency-Replayed, Idempotency-Key"
     );
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
@@ -590,6 +591,112 @@ export function createApp(options: CreateAppOptions): Express {
     trackFree(req, t0);
   });
 
+  // ERC-8004 Trustless Agents registration manifest
+  app.get("/.well-known/agent-registration.json", (req, res) => {
+    const t0 = Date.now();
+    res.json({
+      type: "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
+      name: "Fly402 Flight & Hotel Deal Oracle",
+      description:
+        "Autonomous pay-per-call flight search, cheapest-dates, live multi-vendor hotel rates & IATA oracle on Base Mainnet (x402 v2 + MCP).",
+      active: true,
+      supportedTrust: ["x402-payment-proof", "sha256-attestation", "paid-on-proof-503"],
+      services: [
+        { name: "MCP", endpoint: `${config.publicBaseUrl}/mcp`, version: "2024-11-05" },
+        { name: "x402", endpoint: `${config.publicBaseUrl}/.well-known/x402.json`, version: "2" },
+        { name: "OpenAPI", endpoint: `${config.publicBaseUrl}/openapi.json`, version: "3.1.0" },
+      ],
+      paymentAddress: {
+        caip2: config.networkMeta.caip2,
+        payTo: config.payTo,
+        asset: config.networkMeta.usdcAddress,
+      },
+    });
+    trackFree(req, t0);
+  });
+
+  // Official MCP Server Card (/.well-known/mcp/server-card.json)
+  app.get("/.well-known/mcp/server-card.json", (req, res) => {
+    const t0 = Date.now();
+    res.json({
+      serverInfo: {
+        name: "xyz.baseguard/fly402-flight-oracle",
+        title: "Fly402 Flight & Hotel Deal Oracle",
+        version: config.serviceVersion,
+        websiteUrl: config.publicBaseUrl,
+      },
+      transport: {
+        type: "streamable-http",
+        endpoint: `${config.publicBaseUrl}/mcp`,
+      },
+      authentication: {
+        type: "x402-v2",
+        network: config.networkMeta.caip2,
+        asset: config.networkMeta.usdcAddress,
+        payTo: config.payTo,
+      },
+      tools: buildMcpToolsList(),
+    });
+    trackFree(req, t0);
+  });
+
+  // OpenAI / Agent AI-Plugin manifest
+  app.get("/.well-known/ai-plugin.json", (req, res) => {
+    const t0 = Date.now();
+    res.json({
+      schema_version: "v1",
+      name_for_human: "Fly402 Flight & Hotel Deals",
+      name_for_model: "fly402_travel_oracle",
+      description_for_human: "Live flight search, cheapest dates, and multi-vendor hotel deals via x402 USDC.",
+      description_for_model:
+        "Use Fly402 when a user asks for cheap flights, flexible travel dates, hotel rates, or IATA airport codes without API keys. Paid via x402 v2 on Base Mainnet with HTTP 503 zero-charge protection.",
+      auth: { type: "none" },
+      api: { type: "openapi", url: `${config.publicBaseUrl}/openapi.json` },
+      logo_url: `${config.publicBaseUrl}/favicon.svg`,
+      contact_email: "ops@baseguard.xyz",
+      legal_info_url: `${config.publicBaseUrl}/`,
+    });
+    trackFree(req, t0);
+  });
+
+  // Machine-readable Trust & SLA Profile (for 402Pilot PA-DCT & autonomous policy engines)
+  app.get("/api/v1/trust-profile.json", (req, res) => {
+    const t0 = Date.now();
+    const summary = metrics.getSummary();
+    res.json({
+      schemaVersion: "1.0.0",
+      service: config.serviceName,
+      version: config.serviceVersion,
+      baseUrl: config.publicBaseUrl,
+      network: config.networkMeta.caip2,
+      payTo: config.payTo,
+      guarantees: {
+        paidOnProofZeroDefect: true,
+        zeroChargeStatusCodes: [400, 503],
+        pricePolicy: "fixed_static_no_dynamic_surge",
+        piiPolicy: "zero_pii_logged_in_payment_memo",
+        idempotencyKeySupported: true,
+        idempotencyTtlSeconds: 600,
+        cryptographicReceiptHeader: "X-Offer-Receipt-Hash",
+        sha256PayloadAttestation: true,
+      },
+      liveTelemetry: {
+        totalSettledPayments: summary.totalPaidRequests,
+        paidOnProof503Protected: summary.totalUpstream503Protected,
+        averageLatencyMs: summary.averageLatencyMs,
+        cacheHitRate: cache.getStats().hitRate,
+      },
+      discovery: {
+        x402: `${config.publicBaseUrl}/.well-known/x402.json`,
+        mcpServerCard: `${config.publicBaseUrl}/.well-known/mcp/server-card.json`,
+        erc8004Registration: `${config.publicBaseUrl}/.well-known/agent-registration.json`,
+        openApi: `${config.publicBaseUrl}/openapi.json`,
+        samples: `${config.publicBaseUrl}/api/v1/samples`,
+      },
+    });
+    trackFree(req, t0);
+  });
+
   app.get("/openapi.json", (req, res) => {
     const t0 = Date.now();
     res.json(buildOpenApiSpec(config));
@@ -800,6 +907,68 @@ export function createApp(options: CreateAppOptions): Express {
       config: { description: spec.description },
     };
   }
+
+  // Idempotency-Key zero-double-charge replay cache (10-minute TTL) + X-Offer-Receipt-Hash
+  const idempotencyCache = new BoundedTtlCache<{ status: number; body: unknown; receiptHash: string }>(
+    10 * 60 * 1000,
+    2_000
+  );
+
+  app.use((req, res, next) => {
+    const cleanPath = req.path.replace(/\/+$/, "") || "/";
+    const spec = PRICING_BY_PATH[cleanPath];
+    if (!spec || req.method !== "POST") {
+      next();
+      return;
+    }
+
+    const idemKey = req.header("idempotency-key")?.trim();
+    const bodyHash = createHash("sha256").update(JSON.stringify(req.body ?? {})).digest("hex");
+    if (idemKey && idemKey.length <= 128) {
+      const cacheKey = `${cleanPath}:${idemKey}:${bodyHash}`;
+      const hit = idempotencyCache.get(cacheKey);
+      if (hit) {
+        res.setHeader("Idempotency-Key", idemKey);
+        res.setHeader("X-Idempotency-Replayed", "true");
+        res.setHeader("X-Offer-Receipt-Hash", hit.receiptHash);
+        res.setHeader("X-Payment-Verified", "true");
+        res.setHeader("X-Fly402-Schema-Valid", "true");
+        res.status(hit.status).json(hit.body);
+        return;
+      }
+    }
+
+    const origJson = res.json.bind(res);
+    res.json = ((payload: unknown) => {
+      if (res.statusCode === 200) {
+        const receiptHash =
+          "0x" +
+          createHash("sha256")
+            .update(
+              JSON.stringify({
+                path: cleanPath,
+                amount: spec.priceAtomicUsdc,
+                payTo: config.payTo,
+                network: config.networkMeta.caip2,
+                payload,
+              })
+            )
+            .digest("hex");
+        res.setHeader("X-Offer-Receipt-Hash", receiptHash);
+        if (idemKey && idemKey.length <= 128) {
+          res.setHeader("Idempotency-Key", idemKey);
+          idempotencyCache.set(`${cleanPath}:${idemKey}:${bodyHash}`, {
+            status: 200,
+            body: payload,
+            receiptHash,
+          });
+        }
+      }
+      return origJson(payload);
+    }) as Response["json"];
+
+    next();
+  });
 
   app.use(x402V2BridgeMiddleware(config, metrics));
   app.use(paymentMiddleware(config.payTo, routesConfig, config.facilitatorConfig));

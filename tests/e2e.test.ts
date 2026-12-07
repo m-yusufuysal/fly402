@@ -329,5 +329,38 @@ describe("Fly402 — Full x402 v2, Dual-Affiliate & MCP E2E Suite", () => {
     expect(acJson.matches.some((m: { iata: string }) => m.iata === "IST")).toBe(true);
     expect(stealsJson.deals.length).toBeGreaterThan(0);
     expect(stealsJson.deals[0].bookingLinks.travelpayouts.url).toContain("599123");
+
+    // Verify ERC-8004, MCP Server Card, AI-Plugin, Trust Profile & Idempotency-Key zero-double-charge
+    const [erc8004, mcpCard, aiPlugin, trustProfile] = await Promise.all([
+      fetch(`${serverUrl}/.well-known/agent-registration.json`).then((r) => r.json()),
+      fetch(`${serverUrl}/.well-known/mcp/server-card.json`).then((r) => r.json()),
+      fetch(`${serverUrl}/.well-known/ai-plugin.json`).then((r) => r.json()),
+      fetch(`${serverUrl}/api/v1/trust-profile.json`).then((r) => r.json()),
+    ]);
+    expect(erc8004.type).toContain("eip-8004");
+    expect(mcpCard.tools.length).toBe(7);
+    expect(aiPlugin.name_for_model).toBe("fly402_travel_oracle");
+    expect(trustProfile.guarantees.paidOnProofZeroDefect).toBe(true);
+    expect(trustProfile.guarantees.idempotencyKeySupported).toBe(true);
+
+    // Idempotency-Key replay returns 200 without re-charging (even without PAYMENT-SIGNATURE on retry)
+    const idemKey = "idem-test-flight-1";
+    const firstPaid = await fetchWithPay(`${serverUrl}${AIRPORT_RESOLVE_PATH}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idemKey },
+      body: JSON.stringify({ query: "Paris", limit: 2 }),
+    });
+    expect(firstPaid.status).toBe(200);
+    const receipt1 = firstPaid.headers.get("x-offer-receipt-hash");
+    expect(receipt1).toMatch(/^0x[a-f0-9]{64}$/);
+
+    const replayUnpaid = await fetch(`${serverUrl}${AIRPORT_RESOLVE_PATH}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idemKey },
+      body: JSON.stringify({ query: "Paris", limit: 2 }),
+    });
+    expect(replayUnpaid.status).toBe(200);
+    expect(replayUnpaid.headers.get("x-idempotency-replayed")).toBe("true");
+    expect(replayUnpaid.headers.get("x-offer-receipt-hash")).toBe(receipt1);
   });
 });
