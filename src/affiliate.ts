@@ -145,7 +145,7 @@ export function buildHotelAffiliateLinks(
   // 1. Travelpayouts / Hotellook deep-link
   const hotellookUrl = new URL("https://search.hotellook.com/hotels");
   hotellookUrl.searchParams.set("destination", destination);
-  if (params.hotelId !== undefined) {
+  if (params.hotelId !== undefined && /^\d+$/.test(String(params.hotelId))) {
     hotellookUrl.searchParams.set("hotelId", String(params.hotelId));
   }
   hotellookUrl.searchParams.set("checkIn", params.checkIn);
