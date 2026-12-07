@@ -379,6 +379,7 @@ export function renderLandingHtml(config: AppConfig): string {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name='impact-site-verification' value='82a9b445-a8e2-4e18-b104-2d60604e35bb'>
   <title>Fly402 — Autonomous AI-Agent Flight & Hotel Deal Oracle (Base x402 v2)</title>
   <style>
     :root { --bg:#070b14; --card:#0f172a; --border:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --green:#34d399; }
