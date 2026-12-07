@@ -106,6 +106,31 @@ export const FlightSearchRequestSchema = z
   });
 export type FlightSearchRequest = z.infer<typeof FlightSearchRequestSchema>;
 
+// 6. POST /api/v1/trip-bundle ($0.008)
+export const TripBundleRequestSchema = z
+  .object({
+    origin: IataCodeSchema,
+    destination: IataCodeSchema,
+    departDate: IsoDateSchema,
+    returnDate: IsoDateSchema,
+    adults: z.number().int().min(1).max(9).default(1),
+    guests: z.number().int().min(1).max(10).default(2),
+    nonStop: z.boolean().default(false),
+    maxHotelPricePerNightUsd: z.number().positive().max(50_000).optional(),
+    currency: z
+      .string()
+      .trim()
+      .regex(/^[A-Za-z]{3}$/, "Currency must be a 3-letter ISO code")
+      .default("USD")
+      .transform((v) => v.toUpperCase()),
+    referrerWallet: ReferrerWalletSchema,
+  })
+  .refine((data) => data.returnDate > data.departDate, {
+    message: "returnDate (hotel check-out) must be after departDate (hotel check-in)",
+    path: ["returnDate"],
+  });
+export type TripBundleRequest = z.infer<typeof TripBundleRequestSchema>;
+
 // ---------------------------------------------------------------------------
 // JSON Schemas for x402 v2 Bazaar & OpenAPI 3.1
 // ---------------------------------------------------------------------------
@@ -165,6 +190,21 @@ export const FLIGHT_SEARCH_INPUT_SCHEMA = {
     nonStop: { type: "boolean", description: "Nonstop flights only (default false)", required: false },
     maxPriceUsd: { type: "number", description: "Optional maximum price in USD", required: false },
     currency: { type: "string", description: "3-letter currency code (default USD)", required: false },
+    referrerWallet: { type: "string", description: "Optional agent 0x wallet for sub_id affiliate attribution", required: false },
+  },
+};
+
+export const TRIP_BUNDLE_INPUT_SCHEMA = {
+  bodyType: "json" as const,
+  bodyFields: {
+    origin: { type: "string", description: "3-letter origin IATA code (e.g., IST)", required: true },
+    destination: { type: "string", description: "3-letter destination IATA code (e.g., LHR)", required: true },
+    departDate: { type: "string", description: "Outbound flight & hotel check-in date (YYYY-MM-DD)", required: true },
+    returnDate: { type: "string", description: "Return flight & hotel check-out date (YYYY-MM-DD)", required: true },
+    adults: { type: "number", description: "Number of adult flight passengers (default 1)", required: false },
+    guests: { type: "number", description: "Number of hotel guests (default 2)", required: false },
+    nonStop: { type: "boolean", description: "Nonstop flights only (default false)", required: false },
+    maxHotelPricePerNightUsd: { type: "number", description: "Optional max hotel nightly rate in USD", required: false },
     referrerWallet: { type: "string", description: "Optional agent 0x wallet for sub_id affiliate attribution", required: false },
   },
 };

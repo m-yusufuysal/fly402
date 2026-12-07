@@ -298,16 +298,16 @@ describe("Fly402 — Full x402 v2, Dual-Affiliate & MCP E2E Suite", () => {
     ]);
 
     expect(x402Res.version).toBe(1);
-    expect(x402Res.resources.length).toBe(5);
-    expect(x402BareRes.resources.length).toBe(5);
+    expect(x402Res.resources.length).toBe(6);
+    expect(x402BareRes.resources.length).toBe(6);
     expect(jwksRes.keys[0].alg).toBe("EdDSA");
-    expect(x402Res.endpoints.length).toBe(5);
+    expect(x402Res.endpoints.length).toBe(6);
     for (const spec of FLY402_PRICING_SPECS) {
       const openApiOp = openapiRes.paths[spec.path]?.post;
       expect(openApiOp?.["x-x402"]?.priceUsd ?? openApiOp?.["x-x402-price"]).toBe(spec.priceUsd);
     }
     expect(Object.keys(samplesRes.samples).length).toBe(5);
-    expect(mcpRes.result.tools.length).toBe(7);
+    expect(mcpRes.result.tools.length).toBe(8);
     expect(metricsUnauth.status).toBe(401);
     expect(metricsAuth.forensic402Summary.totalSettledPayments).toBe(5);
     expect(metricsAuth.referrerAttributionStats.totalAttributedPaidCalls).toBe(4);
@@ -357,8 +357,22 @@ describe("Fly402 — Full x402 v2, Dual-Affiliate & MCP E2E Suite", () => {
       fetch(`${serverUrl}/api/v1/trust-profile.json`).then((r) => r.json()),
     ]);
     expect(erc8004.type).toContain("eip-8004");
-    expect(mcpCard.tools.length).toBe(7);
+    expect(mcpCard.tools.length).toBe(8);
     expect(aiPlugin.name_for_model).toBe("fly402_travel_oracle");
+    const ucpRes = await fetch(`${serverUrl}/.well-known/ucp.json`).then((r) => r.json());
+    expect(ucpRes.ucpVersion).toBe("1.0");
+    expect(ucpRes.capabilities.tripBundle).toContain("/api/v1/trip-bundle");
+    const bundleRes = await fetchWithPay(`${serverUrl}/api/v1/trip-bundle`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ origin: "IST", destination: "LHR", departDate: "2026-06-15", returnDate: "2026-06-18", adults: 1, guests: 2 }),
+    });
+    expect(bundleRes.status).toBe(200);
+    const bundleJson = (await bundleRes.json()) as { service: string; budgetSummary: { estimatedTripTotalUsd: number }; flights: unknown[]; hotels: unknown[] };
+    expect(bundleJson.service).toBe("trip-bundle");
+    expect(bundleJson.budgetSummary.estimatedTripTotalUsd).toBeGreaterThan(0);
+    expect(bundleJson.flights.length).toBeGreaterThan(0);
+    expect(bundleJson.hotels.length).toBeGreaterThan(0);
     expect(trustProfile.guarantees.paidOnProofZeroDefect).toBe(true);
     expect(trustProfile.guarantees.idempotencyKeySupported).toBe(true);
 

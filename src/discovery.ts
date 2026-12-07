@@ -5,6 +5,7 @@ import {
   FLIGHT_SEARCH_PATH,
   FLY402_PRICING_SPECS,
   HOTEL_DEALS_PATH,
+  TRIP_BUNDLE_PATH,
   type AppConfig,
 } from "./config.js";
 
@@ -105,7 +106,7 @@ export function buildAgentCard(config: AppConfig) {
     mcp: {
       transport: "streamable-http",
       url: `${config.publicBaseUrl}/mcp`,
-      toolCount: 7,
+      toolCount: 8,
     },
     skills: FLY402_PRICING_SPECS.map((spec) => ({
       id: spec.id,
@@ -189,6 +190,22 @@ export function buildOpenApiSpec(config: AppConfig) {
         adults: { type: "integer", minimum: 1, maximum: 9, default: 1 },
         nonStop: { type: "boolean", default: false },
         maxPriceUsd: { type: "number", exclusiveMinimum: 0, example: 450 },
+        currency: { type: "string", default: "USD" },
+        referrerWallet: { type: "string" },
+      },
+    },
+    [TRIP_BUNDLE_PATH]: {
+      type: "object",
+      required: ["origin", "destination", "departDate", "returnDate"],
+      properties: {
+        origin: { type: "string", pattern: "^[A-Za-z]{3}$", example: "IST" },
+        destination: { type: "string", pattern: "^[A-Za-z]{3}$", example: "LHR" },
+        departDate: { type: "string", format: "date", example: "2026-06-15" },
+        returnDate: { type: "string", format: "date", example: "2026-06-18" },
+        adults: { type: "integer", minimum: 1, maximum: 9, default: 1 },
+        guests: { type: "integer", minimum: 1, maximum: 10, default: 2 },
+        nonStop: { type: "boolean", default: false },
+        maxHotelPricePerNightUsd: { type: "number", exclusiveMinimum: 0 },
         currency: { type: "string", default: "USD" },
         referrerWallet: { type: "string" },
       },

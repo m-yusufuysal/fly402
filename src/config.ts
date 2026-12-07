@@ -40,6 +40,7 @@ export const FLIGHT_DEAL_SCORE_PATH = "/api/v1/flight-deal-score" as const;
 export const CHEAPEST_DATES_PATH = "/api/v1/cheapest-dates" as const;
 export const HOTEL_DEALS_PATH = "/api/v1/hotel-deals" as const;
 export const FLIGHT_SEARCH_PATH = "/api/v1/flight-search" as const;
+export const TRIP_BUNDLE_PATH = "/api/v1/trip-bundle" as const;
 
 export interface EndpointPricingSpec {
   path:
@@ -47,7 +48,8 @@ export interface EndpointPricingSpec {
     | typeof FLIGHT_DEAL_SCORE_PATH
     | typeof CHEAPEST_DATES_PATH
     | typeof HOTEL_DEALS_PATH
-    | typeof FLIGHT_SEARCH_PATH;
+    | typeof FLIGHT_SEARCH_PATH
+    | typeof TRIP_BUNDLE_PATH;
   id: string;
   mcpToolName: string;
   priceUsd: string;
@@ -118,6 +120,18 @@ export const FLY402_PRICING_SPECS: readonly EndpointPricingSpec[] = [
     requiresUpstream: true,
     description:
       "Search live flight offers via Amadeus Flight Offers Search and/or Travelpayouts Aviasales v3, ranked by price and deal score with dual Travelpayouts + Travala booking links and agent referrer attribution.",
+  },
+  {
+    path: TRIP_BUNDLE_PATH,
+    id: "trip-bundle",
+    mcpToolName: "fly402_trip_bundle",
+    priceUsd: "$0.008",
+    priceAtomicUsdc: 8000,
+    cacheTtlMs: 10 * 60 * 1000,
+    cacheTtlLabel: "10m",
+    requiresUpstream: true,
+    description:
+      "One-call Flight + Live Hotel bundle returning top flight offers, multi-vendor hotel rates, combined trip budget estimate, and 1-click Travelpayouts + Travala booking deep-links.",
   },
 ] as const;
 

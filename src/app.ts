@@ -11,6 +11,7 @@ import {
   FLY402_PRICING_SPECS,
   HOTEL_DEALS_PATH,
   PRICING_BY_PATH,
+  TRIP_BUNDLE_PATH,
   type AppConfig,
 } from "./config.js";
 import {
@@ -51,6 +52,8 @@ import {
   FlightSearchRequestSchema,
   HOTEL_DEALS_INPUT_SCHEMA,
   HotelDealsRequestSchema,
+  TRIP_BUNDLE_INPUT_SCHEMA,
+  TripBundleRequestSchema,
 } from "./schemas.js";
 import {
   buildFreeSamplesPayload,
@@ -78,6 +81,7 @@ const INPUT_SCHEMA_BY_PATH: Record<string, Record<string, unknown>> = {
   [CHEAPEST_DATES_PATH]: CHEAPEST_DATES_INPUT_SCHEMA,
   [HOTEL_DEALS_PATH]: HOTEL_DEALS_INPUT_SCHEMA,
   [FLIGHT_SEARCH_PATH]: FLIGHT_SEARCH_INPUT_SCHEMA,
+  [TRIP_BUNDLE_PATH]: TRIP_BUNDLE_INPUT_SCHEMA,
 };
 
 const EXAMPLE_BODY_BY_PATH: Record<string, Record<string, unknown>> = {
@@ -86,6 +90,7 @@ const EXAMPLE_BODY_BY_PATH: Record<string, Record<string, unknown>> = {
   [CHEAPEST_DATES_PATH]: { origin: "IST", destination: "CDG", currency: "USD" },
   [HOTEL_DEALS_PATH]: { cityOrIata: "IST", checkIn: "2027-02-10", checkOut: "2027-02-13", guests: 2 },
   [FLIGHT_SEARCH_PATH]: { origin: "IST", destination: "LHR", departDate: "2027-02-10", adults: 1 },
+  [TRIP_BUNDLE_PATH]: { origin: "IST", destination: "LHR", departDate: "2027-02-10", returnDate: "2027-02-13", adults: 1, guests: 2 },
 };
 
 const ZERO_SMELL_MCP_DESC_BY_PATH: Record<string, string> = {
@@ -99,6 +104,8 @@ const ZERO_SMELL_MCP_DESC_BY_PATH: Record<string, string> = {
     "Compare live multi-vendor hotel nightly rates for a city or IATA code with direct booking deep-links. Call when finding accommodation deals. Input: {cityOrIata, checkIn, checkOut, guests?, maxPricePerNightUsd?}. Output: {hotels[{name, pricePerNightUsd, bookingLinks}], oneClickApprovalCard, attestation}. Zero-charge HTTP 503 if upstream unavailable. Cost: $0.008 USDC (Base x402 v2).",
   [FLIGHT_SEARCH_PATH]:
     "Search live flight offers with direct 1-click booking deep-links, deal grade, and fare conditions. Call when a traveler specifies origin, destination, and date. Input: {origin, destination, departDate, adults?, nonStop?}. Output: {offers[{airline, price, stops, dealGrade, bookingLinks}], oneClickApprovalCard, attestation}. Zero-charge HTTP 503 if upstream unavailable. Cost: $0.020 USDC (Base x402 v2).",
+  [TRIP_BUNDLE_PATH]:
+    "Fetch live flight offers + multi-vendor hotel rates + combined trip budget + 1-click affiliate booking links in a single call. Call when planning a full flight+hotel trip. Input: {origin, destination, departDate, returnDate, adults?, guests?, nonStop?}. Output: {estimatedTripTotalUsd, flights, hotels, oneClickApprovalCard, attestation}. Zero-charge HTTP 503 if both feeds unavailable. Cost: $0.008 USDC (Base x402 v2).",
 };
 
 function buildHowToCall(config: AppConfig, path: string) {
@@ -546,7 +553,7 @@ export function createApp(options: CreateAppOptions): Express {
       caip2: config.networkMeta.caip2,
       payTo: config.payTo,
       endpoints: FLY402_PRICING_SPECS.length,
-      mcpTools: 7,
+      mcpTools: FLY402_PRICING_SPECS.length + 2,
       affiliateReady: {
         travelpayoutsMarker: Boolean(config.affiliate.travelpayoutsMarker),
         travalaRefId: Boolean(config.affiliate.travalaRefId),
@@ -577,6 +584,34 @@ export function createApp(options: CreateAppOptions): Express {
     const t0 = Date.now();
     res.setHeader("Cache-Control", "public, max-age=3600");
     res.json({ keys: [attestationSigner.publicJwk] });
+    trackFree(req, t0);
+  });
+
+  // Universal Commerce Protocol (UCP) manifest for AI travel commerce agents
+  app.get("/.well-known/ucp.json", (req, res) => {
+    const t0 = Date.now();
+    res.setHeader("Cache-Control", "public, max-age=300");
+    res.json({
+      ucpVersion: "1.0",
+      merchant: {
+        name: config.serviceName,
+        domain: config.publicBaseUrl,
+        vertical: "travel_flights_and_hotels",
+      },
+      checkoutFlow: {
+        mode: "single_click_user_approval",
+        deepLinkProviders: ["aviasales_travelpayouts", "travala_crypto"],
+        agentDataPaymentRail: "x402-v2-usdc-base",
+      },
+      capabilities: {
+        flightSearch: `${config.publicBaseUrl}${FLIGHT_SEARCH_PATH}`,
+        hotelSearch: `${config.publicBaseUrl}${HOTEL_DEALS_PATH}`,
+        tripBundle: `${config.publicBaseUrl}${TRIP_BUNDLE_PATH}`,
+        mcpEndpoint: `${config.publicBaseUrl}/mcp`,
+        stealDealsFeed: `${config.publicBaseUrl}/api/v1/steal-deals/feed.json`,
+        attestationJwks: `${config.publicBaseUrl}/.well-known/jwks.json`,
+      },
+    });
     trackFree(req, t0);
   });
 
@@ -1126,6 +1161,56 @@ export function createApp(options: CreateAppOptions): Express {
         chargedUsd: "$0.00",
       });
     }
+  });
+
+  app.post(TRIP_BUNDLE_PATH, async (req, res) => {
+    const parsed = TripBundleRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "INVALID_REQUEST", details: parsed.error.flatten() });
+      return;
+    }
+    const { origin, destination, departDate, returnDate, adults, guests, nonStop, maxHotelPricePerNightUsd, currency, referrerWallet } = parsed.data;
+    const [flightSettled, hotelSettled] = await Promise.allSettled([
+      runFlightSearch({ origin, destination, departDate, returnDate, adults, nonStop, currency, referrerWallet }, serviceDeps),
+      runHotelDeals({ cityOrIata: destination, checkIn: departDate, checkOut: returnDate, guests, maxPricePerNightUsd: maxHotelPricePerNightUsd, referrerWallet }, serviceDeps),
+    ]);
+    const flightData = flightSettled.status === "fulfilled" ? flightSettled.value : null;
+    const hotelData = hotelSettled.status === "fulfilled" ? hotelSettled.value : null;
+    if (!flightData && !hotelData) {
+      res.status(503).json({
+        error: "UPSTREAM_DATA_UNAVAILABLE",
+        service: "trip-bundle",
+        message: "Live flight and hotel feeds unavailable; payment was not settled.",
+        chargedUsd: "$0.00",
+      });
+      return;
+    }
+    const nights = Math.max(1, Math.round((Date.parse(returnDate) - Date.parse(departDate)) / 86_400_000));
+    const cheapestFlightUsd = flightData?.cheapestPrice ?? null;
+    const cheapestHotelTotalUsd =
+      hotelData && hotelData.hotels.length > 0
+        ? Math.round((hotelData.hotels[0].totalPriceUsd ?? hotelData.hotels[0].pricePerNightUsd * nights) * 100) / 100
+        : null;
+    const estimatedTripTotalUsd =
+      cheapestFlightUsd !== null && cheapestHotelTotalUsd !== null
+        ? Math.round((cheapestFlightUsd + cheapestHotelTotalUsd) * 100) / 100
+        : cheapestFlightUsd ?? cheapestHotelTotalUsd;
+    res.json({
+      service: "trip-bundle",
+      route: { origin, destination, departDate, returnDate, nights, adults, guests },
+      budgetSummary: {
+        currency,
+        cheapestFlightUsd,
+        cheapestHotelTotalUsd,
+        estimatedTripTotalUsd,
+      },
+      flights: flightData ? flightData.offers.slice(0, 3) : [],
+      hotels: hotelData ? hotelData.hotels.slice(0, 3) : [],
+      bookingShortcuts: {
+        flight: flightData?.offers[0]?.bookingLinks ?? null,
+        hotel: hotelData?.hotels[0]?.bookingLinks ?? null,
+      },
+    });
   });
 
   // Explicit JSON 404 (no wildcard SPA fallback — clean for x402station.io & alalanet.com)
