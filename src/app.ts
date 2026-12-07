@@ -28,6 +28,11 @@ import {
   renderGeoGuideHtml,
   renderRoutePageHtml,
 } from "./geo.js";
+import {
+  getAllHubStealDeals,
+  getHubStealDeals,
+  renderStealDealsRssXml,
+} from "./steals.js";
 import { renderHumanTravelUiHtml } from "./web-ui.js";
 import {
   detectWalletCapableSignal,
@@ -497,95 +502,33 @@ export function createApp(options: CreateAppOptions): Express {
     trackFree(req, t0);
   });
 
-  const STEAL_HUB_DESTINATIONS: Record<string, string[]> = {
-    IST: ["LHR", "CDG", "FCO", "AMS", "DXB", "BCN"],
-    LHR: ["IST", "CDG", "BCN", "FCO", "JFK", "DXB"],
-    DXB: ["IST", "LHR", "BKK", "FCO", "CDG", "SIN"],
-    JFK: ["LHR", "CDG", "FCO", "IST", "BCN", "MIA"],
-  };
-
   app.get("/api/public/steal-deals", async (req, res) => {
     const t0 = Date.now();
     const origin = String(req.query.origin || "IST").trim().toUpperCase().slice(0, 3);
-    const cacheKey = `pub:steals:${origin}`;
-    const cached = cache.get(cacheKey);
-    if (cached) {
-      res.json(cached);
-      trackFree(req, t0);
-      return;
-    }
-
-    const dests = STEAL_HUB_DESTINATIONS[origin] ?? STEAL_HUB_DESTINATIONS.IST;
-    const fetcher = fetchImpl ?? fetch;
-    const token = config.upstream.travelpayoutsApiToken;
-    const originAirport = getAirportByIata(origin);
-    const deals: Array<{
-      origin: string;
-      destination: string;
-      destinationCity: string;
-      airline: string;
-      stops: number;
-      departDate: string;
-      price: number;
-      dealGrade: string;
-      bookingLinks: ReturnType<typeof buildFlightAffiliateLinks>;
-    }> = [];
-
-    if (token) {
-      await Promise.all(
-        dests.map(async (dest) => {
-          try {
-            const url = `https://api.travelpayouts.com/aviasales/v3/prices_for_dates?origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(dest)}&currency=usd&limit=1&sorting=price&token=${encodeURIComponent(token)}`;
-            const r = await fetcher(url, { headers: { Accept: "application/json" } });
-            if (!r.ok) return;
-            const json = (await r.json()) as {
-              data?: Array<{
-                price?: number;
-                airline?: string;
-                transfers?: number;
-                departure_at?: string;
-                link?: string;
-              }>;
-            };
-            const best = json.data?.[0];
-            if (!best || typeof best.price !== "number" || best.price <= 0) return;
-            const depDate = (best.departure_at || "").slice(0, 10) || new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
-            const destAirport = getAirportByIata(dest);
-            const distKm = originAirport && destAirport ? haversineDistanceKm(originAirport, destAirport) : 2200;
-            const score = computeFlightDealMetrics({
-              distanceKm: distKm,
-              priceUsd: best.price,
-              roundTrip: false,
-              stops: best.transfers ?? 0,
-              cabin: "economy",
-            });
-            deals.push({
-              origin,
-              destination: dest,
-              destinationCity: destAirport?.city ?? dest,
-              airline: best.airline || "Airline",
-              stops: best.transfers ?? 0,
-              departDate: depDate,
-              price: best.price,
-              dealGrade: score.dealGrade,
-              bookingLinks: buildFlightAffiliateLinks(
-                { origin, destination: dest, departDate: depDate, adults: 1, aviasalesDirectLink: best.link },
-                config.affiliate
-              ),
-            });
-          } catch {
-            // Skip failed route cleanly
-          }
-        })
-      );
-    }
-
-    deals.sort((a, b) => a.price - b.price);
-    const payload = { origin, count: deals.length, deals };
-    if (deals.length > 0) {
-      cache.set(cacheKey, payload, 30 * 60 * 1000);
-    }
+    const payload = await getHubStealDeals(origin, config, cache, fetchImpl);
     res.json(payload);
+    trackFree(req, t0);
+  });
+
+  app.get("/api/v1/steal-deals/feed.json", async (req, res) => {
+    const t0 = Date.now();
+    const deals = await getAllHubStealDeals(config, cache, fetchImpl);
+    res.setHeader("Cache-Control", "public, max-age=300");
+    res.json({
+      service: config.serviceName,
+      generatedAt: new Date().toISOString(),
+      count: deals.length,
+      deals,
+    });
+    trackFree(req, t0);
+  });
+
+  app.get("/api/v1/steal-deals/rss.xml", async (req, res) => {
+    const t0 = Date.now();
+    const deals = await getAllHubStealDeals(config, cache, fetchImpl);
+    res.setHeader("Content-Type", "application/rss+xml; charset=utf-8");
+    res.setHeader("Cache-Control", "public, max-age=300");
+    res.send(renderStealDealsRssXml(config, deals));
     trackFree(req, t0);
   });
 

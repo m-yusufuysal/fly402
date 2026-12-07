@@ -28,6 +28,7 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
+    "deals:broadcast": "tsx scripts/steal-deal-broadcaster.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
