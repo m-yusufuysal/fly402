@@ -5,6 +5,8 @@ description: Autonomous pay-per-call AI agent flight search, cheapest-date calen
 
 # Fly402 — AI Agent Flight & Hotel Deal Oracle (x402 v2 + MCP)
 
+- **Base URL:** `https://fly402-api-production.up.railway.app`
+- **Remote MCP Endpoint (7 tools):** `https://fly402-api-production.up.railway.app/mcp`
 - **Network:** Base Mainnet (`eip155:8453`, USDC `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`)
 - **Zero API Keys & Paid-on-Proof Protection:** Pay-per-call via x402 v2 (`PAYMENT-SIGNATURE` -> `PAYMENT-RESPONSE`) or x402 v1 (`X-PAYMENT`). `HTTP 400/503` errors skip settlement (`$0.00` billed).
 - **Dual Booking Links + Agent Attribution:** Pass `referrerWallet: "0x..."` on any flight/hotel query to bind your Base wallet into booking attribution (`sub_id`) alongside both fiat (Travelpayouts/Aviasales) and crypto-native (Travala.com) booking links.
