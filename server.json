@@ -1,0 +1,17 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "xyz.fly402/fly402-agent-api",
+  "description": "5 x402 Base flight & hotel deal APIs ($0.001-$0.02 USDC) with dual Travelpayouts & Travala links.",
+  "version": "1.0.0",
+  "websiteUrl": "https://fly402.xyz",
+  "repository": {
+    "url": "https://github.com/fly402/fly402-agent-api",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://fly402.xyz/mcp"
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "name": "fly402-agent-api",
+  "version": "1.0.0",
+  "description": "Fly402 — Autonomous AI-Agent Flight & Hotel Deal Oracle + Dual-Affiliate Commission Engine (Base Mainnet x402 v2 + Remote MCP + ClawHub Skill).",
+  "type": "module",
+  "main": "dist/server.js",
+  "files": [
+    "dist",
+    "README.md",
+    "server.json",
+    "skills"
+  ],
+  "keywords": [
+    "x402",
+    "mcp",
+    "ai-agent",
+    "base",
+    "usdc",
+    "flights",
+    "hotels",
+    "travel",
+    "affiliate",
+    "travelpayouts",
+    "travala",
+    "amadeus"
+  ],
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc",
+    "start": "node dist/server.js",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@coinbase/x402": "^2.1.0",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "viem": "^2.23.0",
+    "x402-express": "^1.2.0",
+    "x402-fetch": "^1.2.0",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.13.0",
+    "@types/supertest": "^6.0.2",
+    "supertest": "^7.0.0",
+    "tsx": "^4.19.3",
+    "typescript": "^5.7.3",
+    "vitest": "^3.0.7"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
