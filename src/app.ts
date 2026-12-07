@@ -20,8 +20,6 @@ import {
   buildSkillMarkdown,
   buildWellKnownX402,
 } from "./discovery.js";
-import { buildFlightAffiliateLinks } from "./affiliate.js";
-import { getAirportByIata, haversineDistanceKm } from "./airports.js";
 import {
   buildRobotsTxt,
   buildSitemapXml,
@@ -56,7 +54,6 @@ import {
 } from "./schemas.js";
 import {
   buildFreeSamplesPayload,
-  computeFlightDealMetrics,
   runAirportResolve,
   runCheapestDates,
   runFlightDealScore,
@@ -360,7 +357,7 @@ export function createApp(options: CreateAppOptions): Express {
   const cache = new BoundedTtlCache<unknown>(15 * 60 * 1000, 2_500);
   const attestationSigner = createAttestationSigner(
     config.publicBaseUrl,
-    process.env.FLY402_ATTESTATION_SEED || config.adminApiKey || config.payTo
+    process.env.FLY402_ATTESTATION_SEED || config.adminApiKey || undefined
   );
   const serviceDeps: ServiceDeps = {
     affiliate: config.affiliate,
