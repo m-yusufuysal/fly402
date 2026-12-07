@@ -387,8 +387,25 @@ export function renderLandingHtml(config: AppConfig): string {
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name='impact-site-verification' value='82a9b445-a8e2-4e18-b104-2d60604e35bb'>
+  <meta name="description" content="Pay-per-call AI-agent flight search, cheapest-date calendar, live hotel rates, and IATA oracle via x402 v2 ($0.001-$0.020 USDC on Base) + Remote MCP. Zero API keys." />
+  <link rel="canonical" href="${config.publicBaseUrl}/" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="icon" href="/favicon.ico" />
+  <script type="application/ld+json">${JSON.stringify({
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    name: "Fly402 — AI-Agent Flight & Hotel Deal Oracle",
+    applicationCategory: "TravelApplication",
+    operatingSystem: "Any (HTTP x402 v2 + MCP)",
+    url: `${config.publicBaseUrl}/`,
+    offers: {
+      "@type": "AggregateOffer",
+      lowPrice: "0.001",
+      highPrice: "0.020",
+      priceCurrency: "USD",
+      offerCount: 5,
+    },
+  })}</script>
   <title>Fly402 — Autonomous AI-Agent Flight & Hotel Deal Oracle (Base x402 v2)</title>
   <style>
     :root { --bg:#070b14; --card:#0f172a; --border:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --green:#34d399; }

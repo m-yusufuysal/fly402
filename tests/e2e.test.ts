@@ -298,4 +298,23 @@ describe("Fly402 — Full x402 v2, Dual-Affiliate & MCP E2E Suite", () => {
     expect(metricsAuth.forensic402Summary.totalSettledPayments).toBe(5);
     expect(metricsAuth.referrerAttributionStats.totalAttributedPaidCalls).toBe(4);
   });
+
+  it("serves GEO/AI-search routes (/robots.txt, /sitemap.xml, programmatic /routes/:slug & /guides/:slug with JSON-LD)", async () => {
+    const [robots, sitemap, routeHtml, guideHtml] = await Promise.all([
+      fetch(`${serverUrl}/robots.txt`).then((r) => r.text()),
+      fetch(`${serverUrl}/sitemap.xml`).then((r) => r.text()),
+      fetch(`${serverUrl}/routes/ist-to-lhr`).then((r) => r.text()),
+      fetch(`${serverUrl}/guides/ai-agent-flight-search-x402`).then((r) => r.text()),
+    ]);
+
+    expect(robots).toContain("GPTBot");
+    expect(robots).toContain("ClaudeBot");
+    expect(robots).toContain("PerplexityBot");
+    expect(sitemap).toContain("/routes/ist-to-lhr");
+    expect(sitemap).toContain("/guides/mcp-flight-hotel-oracle");
+    expect(routeHtml).toContain("application/ld+json");
+    expect(routeHtml).toContain("Istanbul (IST)");
+    expect(guideHtml).toContain("application/ld+json");
+    expect(guideHtml).toContain("clawhub install fly402-flights");
+  });
 });

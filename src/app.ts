@@ -20,6 +20,12 @@ import {
   renderLandingHtml,
 } from "./discovery.js";
 import {
+  buildRobotsTxt,
+  buildSitemapXml,
+  renderGeoGuideHtml,
+  renderRoutePageHtml,
+} from "./geo.js";
+import {
   detectWalletCapableSignal,
   extractPayerFromPaymentHeader,
   extractSettlementFromResponseHeader,
@@ -423,6 +429,44 @@ export function createApp(options: CreateAppOptions): Express {
     const t0 = Date.now();
     res.setHeader("Content-Type", "text/markdown; charset=utf-8");
     res.send(buildSkillMarkdown(config));
+    trackFree(req, t0);
+  });
+
+  app.get("/robots.txt", (req, res) => {
+    const t0 = Date.now();
+    res.setHeader("Content-Type", "text/plain; charset=utf-8");
+    res.send(buildRobotsTxt(config));
+    trackFree(req, t0);
+  });
+
+  app.get("/sitemap.xml", (req, res) => {
+    const t0 = Date.now();
+    res.setHeader("Content-Type", "application/xml; charset=utf-8");
+    res.send(buildSitemapXml(config));
+    trackFree(req, t0);
+  });
+
+  app.get("/routes/:slug", (req, res) => {
+    const t0 = Date.now();
+    const html = renderRoutePageHtml(String(req.params.slug || ""), config);
+    if (!html) {
+      res.status(404).json({ error: "ROUTE_NOT_FOUND", message: "Route page not found. See /sitemap.xml." });
+      return;
+    }
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.send(html);
+    trackFree(req, t0);
+  });
+
+  app.get("/guides/:slug", (req, res) => {
+    const t0 = Date.now();
+    const html = renderGeoGuideHtml(String(req.params.slug || ""), config);
+    if (!html) {
+      res.status(404).json({ error: "GUIDE_NOT_FOUND", message: "Guide not found. See /sitemap.xml." });
+      return;
+    }
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.send(html);
     trackFree(req, t0);
   });
 
