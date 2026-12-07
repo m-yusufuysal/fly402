@@ -973,6 +973,27 @@ export function createApp(options: CreateAppOptions): Express {
   app.use(x402V2BridgeMiddleware(config, metrics));
   app.use(paymentMiddleware(config.payTo, routesConfig, config.facilitatorConfig));
 
+  // Return canonical x402 v2 402 challenge on GET probes for directories like 402index.io
+  for (const spec of FLY402_PRICING_SPECS) {
+    app.get(spec.path, (_req, res) => {
+      res.setHeader("PAYMENT-REQUIRED", buildX402V2PaymentRequiredHeader(config, spec.path));
+      res.status(402).json({
+        x402Version: 2,
+        error: "PAYMENT-SIGNATURE header is required (use POST with JSON body)",
+        accepts: [
+          {
+            scheme: "exact",
+            network: config.networkMeta.caip2,
+            amount: String(spec.priceAtomicUsdc),
+            asset: config.networkMeta.usdcAddress,
+            payTo: config.payTo,
+            maxTimeoutSeconds: 60,
+          },
+        ],
+      });
+    });
+  }
+
   app.post(AIRPORT_RESOLVE_PATH, (req, res) => {
     const parsed = AirportResolveRequestSchema.safeParse(req.body);
     if (!parsed.success) {
