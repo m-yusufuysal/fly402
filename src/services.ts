@@ -1212,6 +1212,7 @@ export async function runFlightSearch(
             return_at?: string;
             transfers?: number;
             duration_to?: number;
+            link?: string;
           }>;
         };
 
@@ -1263,6 +1264,7 @@ export async function runFlightSearch(
                 returnDate: returnDate ?? undefined,
                 adults: input.adults,
                 referrerWallet: input.referrerWallet,
+                aviasalesDirectLink: row.link,
               },
               deps.affiliate
             ),

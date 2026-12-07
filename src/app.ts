@@ -497,6 +497,7 @@ export function createApp(options: CreateAppOptions): Express {
                 airline?: string;
                 transfers?: number;
                 departure_at?: string;
+                link?: string;
               }>;
             };
             const best = json.data?.[0];
@@ -521,7 +522,7 @@ export function createApp(options: CreateAppOptions): Express {
               price: best.price,
               dealGrade: score.dealGrade,
               bookingLinks: buildFlightAffiliateLinks(
-                { origin, destination: dest, departDate: depDate, adults: 1 },
+                { origin, destination: dest, departDate: depDate, adults: 1, aviasalesDirectLink: best.link },
                 config.affiliate
               ),
             });

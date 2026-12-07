@@ -20,6 +20,13 @@ export function renderHumanTravelUiHtml(config: AppConfig): string {
   <meta name='impact-site-verification' value='82a9b445-a8e2-4e18-b104-2d60604e35bb'>
   <title>Fly402 — Find Cheap Flights &amp; Hotel Deals Worldwide</title>
   <meta name="description" content="Compare live flight prices and hotel deals across hundreds of airlines and booking sites. Zero hidden markups, instant deal grades, and direct booking." />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Fly402 — Find Cheap Flights & Hotel Deals Worldwide" />
+  <meta property="og:description" content="Live flight steals from $67 and multi-vendor hotel rates worldwide. Instant STEAL/FAIR deal grading and direct booking." />
+  <meta property="og:url" content="${config.publicBaseUrl}/" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Fly402 — Live Cheap Flights & Hotel Deals" />
+  <meta name="twitter:description" content="Compare live airline fares and hotel steals with transparent deal grading and direct checkout." />
   <link rel="canonical" href="${config.publicBaseUrl}/" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="icon" href="/favicon.ico" />
@@ -149,6 +156,9 @@ export function renderHumanTravelUiHtml(config: AppConfig): string {
       font-size: 0.9rem;
       font-weight: 700;
       cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
       transition: all 0.15s ease;
     }
     .tab-btn.active {
@@ -407,6 +417,18 @@ export function renderHumanTravelUiHtml(config: AppConfig): string {
       font-weight: 700;
     }
     .btn-crypto:hover { border-color: var(--ink); color: var(--ink); }
+    .btn-share {
+      padding: 10px 11px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--ink-2);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .btn-share:hover { border-color: var(--brand); color: var(--brand); }
 
     .status-msg {
       background: var(--surface);
@@ -471,8 +493,14 @@ export function renderHumanTravelUiHtml(config: AppConfig): string {
 
       <div class="search-card">
         <div class="tabs">
-          <button class="tab-btn active" id="tabFlights" type="button">✈ Flights</button>
-          <button class="tab-btn" id="tabHotels" type="button">🏨 Hotels</button>
+          <button class="tab-btn active" id="tabFlights" type="button">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg>
+            Flights
+          </button>
+          <button class="tab-btn" id="tabHotels" type="button">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M10 22v-6.57"/><path d="M12 11h.01"/><path d="M12 7h.01"/><path d="M14 15.43V22"/><path d="M15 16a5 5 0 0 0-6 0"/><path d="M16 11h.01"/><path d="M16 7h.01"/><path d="M8 11h.01"/><path d="M8 7h.01"/><rect x="4" y="2" width="16" height="20" rx="2"/></svg>
+            Hotels
+          </button>
         </div>
 
         <form id="flightForm" class="form-grid" autocomplete="off">
@@ -654,11 +682,24 @@ export function renderHumanTravelUiHtml(config: AppConfig): string {
         return "STANDARD";
       }
 
+      window.shareDeal = async function (text, url, btn) {
+        if (navigator.share) {
+          try { await navigator.share({ title: "Fly402 Flight Deal", text, url }); return; } catch {}
+        }
+        try {
+          await navigator.clipboard.writeText(text + " " + url);
+          const orig = btn.innerHTML;
+          btn.textContent = "Copied";
+          setTimeout(() => { btn.innerHTML = orig; }, 1400);
+        } catch {}
+      };
+
       function renderFlightCard(o) {
         const stopsText = o.stops === 0 ? "Direct" : (o.stops + " stop" + (o.stops > 1 ? "s" : ""));
         const tpUrl = o.bookingLinks && o.bookingLinks.travelpayouts ? o.bookingLinks.travelpayouts.url : "#";
         const trUrl = o.bookingLinks && o.bookingLinks.travala ? o.bookingLinks.travala.url : "#";
         const grade = o.dealGrade || "FAIR";
+        const shareText = (o.origin + " -> " + o.destination + " for $" + Math.round(o.price) + " (" + (o.departDate || "") + ") on Fly402").replace(/'/g, "");
         return '<div class="deal-card">' +
           '<div class="deal-top">' +
             '<div><p class="route-title">' + o.origin + ' → ' + o.destination + (o.destinationCity ? ' · ' + o.destinationCity : '') + '</p>' +
@@ -669,6 +710,7 @@ export function renderHumanTravelUiHtml(config: AppConfig): string {
           '<div class="actions">' +
             '<a class="btn-book" href="' + tpUrl + '" target="_blank" rel="noopener sponsored">Book Deal →</a>' +
             '<a class="btn-crypto" href="' + trUrl + '" target="_blank" rel="noopener sponsored">Crypto</a>' +
+            '<button class="btn-share" type="button" title="Share this deal" onclick="window.shareDeal(\\'' + shareText + '\\', \\'' + window.location.origin + '\\', this)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg></button>' +
           '</div>' +
         '</div>';
       }

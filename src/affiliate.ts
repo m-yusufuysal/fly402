@@ -51,6 +51,7 @@ export interface FlightLinkParams {
   returnDate?: string;
   adults?: number;
   referrerWallet?: string;
+  aviasalesDirectLink?: string;
 }
 
 export function buildFlightAffiliateLinks(
@@ -71,7 +72,10 @@ export function buildFlightAffiliateLinks(
     ? `${origin}${depDdMm}${destination}${retDdMm}${adults}`
     : `${origin}${destination}${adults}`;
 
-  const aviasalesUrl = new URL(`https://www.aviasales.com/search/${routeSegment}`);
+  const aviasalesUrl =
+    params.aviasalesDirectLink && params.aviasalesDirectLink.startsWith("/")
+      ? new URL(params.aviasalesDirectLink, "https://www.aviasales.com")
+      : new URL(`https://www.aviasales.com/search/${routeSegment}`);
   if (marker) {
     aviasalesUrl.searchParams.set("marker", marker);
   }
