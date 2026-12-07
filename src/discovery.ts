@@ -10,7 +10,9 @@ import {
 
 export function buildWellKnownX402(config: AppConfig) {
   return {
+    version: 1,
     x402Version: 2,
+    resources: FLY402_PRICING_SPECS.map((spec) => `${config.publicBaseUrl}${spec.path}`),
     service: {
       name: config.serviceName,
       version: config.serviceVersion,
@@ -21,6 +23,7 @@ export function buildWellKnownX402(config: AppConfig) {
       openApiUrl: `${config.publicBaseUrl}/openapi.json`,
       llmsTxtUrl: `${config.publicBaseUrl}/llms.txt`,
       skillMdUrl: `${config.publicBaseUrl}/skill.md`,
+      jwksUrl: `${config.publicBaseUrl}/.well-known/jwks.json`,
     },
     payment: {
       network: config.networkMeta.caip2,

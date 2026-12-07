@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import express, { type Express, type NextFunction, type Request, type Response } from "express";
 import { paymentMiddleware } from "x402-express";
+import { createAttestationSigner } from "./attestation.js";
 import { BoundedTtlCache } from "./cache.js";
 import {
   AIRPORT_RESOLVE_PATH,
@@ -76,6 +77,43 @@ const INPUT_SCHEMA_BY_PATH: Record<string, Record<string, unknown>> = {
   [HOTEL_DEALS_PATH]: HOTEL_DEALS_INPUT_SCHEMA,
   [FLIGHT_SEARCH_PATH]: FLIGHT_SEARCH_INPUT_SCHEMA,
 };
+
+const EXAMPLE_BODY_BY_PATH: Record<string, Record<string, unknown>> = {
+  [AIRPORT_RESOLVE_PATH]: { query: "Istanbul", limit: 5 },
+  [FLIGHT_DEAL_SCORE_PATH]: { origin: "IST", destination: "LHR", priceUsd: 145, stops: 0 },
+  [CHEAPEST_DATES_PATH]: { origin: "IST", destination: "CDG", currency: "USD" },
+  [HOTEL_DEALS_PATH]: { cityOrIata: "IST", checkIn: "2027-02-10", checkOut: "2027-02-13", guests: 2 },
+  [FLIGHT_SEARCH_PATH]: { origin: "IST", destination: "LHR", departDate: "2027-02-10", adults: 1 },
+};
+
+const ZERO_SMELL_MCP_DESC_BY_PATH: Record<string, string> = {
+  [AIRPORT_RESOLVE_PATH]:
+    "Resolve city names, airport names, or IATA codes to structured airport coordinates and hub metadata. Call when converting user travel queries into 3-letter IATA codes. Input: {query, limit?}. Output: {matches[{iata, name, city, country, lat, lon}], attestation}. Latency ~15ms. Cost: $0.001 USDC (Base x402 v2).",
+  [FLIGHT_DEAL_SCORE_PATH]:
+    "Score whether a flight fare is a steal deal vs route distance benchmark and return 1-click booking links. Call when evaluating if a quoted fare is cheap. Input: {origin, destination, priceUsd, roundTrip?, stops?, cabin?}. Output: {dealGrade, dealScore, pricePerKm, bookingLinks, oneClickApprovalCard, attestation}. Latency ~15ms. Cost: $0.002 USDC (Base x402 v2).",
+  [CHEAPEST_DATES_PATH]:
+    "Find the lowest-fare flight departure dates across a month with direct 1-click affiliate booking deep-links. Call when a traveler has flexible dates. Input: {origin, destination, departMonth?, directOnly?}. Output: {cheapestDates[{departDate, price, airline, bookingLinks}], oneClickApprovalCard, attestation}. Zero-charge HTTP 503 if upstream unavailable. Cost: $0.005 USDC (Base x402 v2).",
+  [HOTEL_DEALS_PATH]:
+    "Compare live multi-vendor hotel nightly rates for a city or IATA code with direct booking deep-links. Call when finding accommodation deals. Input: {cityOrIata, checkIn, checkOut, guests?, maxPricePerNightUsd?}. Output: {hotels[{name, pricePerNightUsd, bookingLinks}], oneClickApprovalCard, attestation}. Zero-charge HTTP 503 if upstream unavailable. Cost: $0.008 USDC (Base x402 v2).",
+  [FLIGHT_SEARCH_PATH]:
+    "Search live flight offers with direct 1-click booking deep-links, deal grade, and fare conditions. Call when a traveler specifies origin, destination, and date. Input: {origin, destination, departDate, adults?, nonStop?}. Output: {offers[{airline, price, stops, dealGrade, bookingLinks}], oneClickApprovalCard, attestation}. Zero-charge HTTP 503 if upstream unavailable. Cost: $0.020 USDC (Base x402 v2).",
+};
+
+function buildHowToCall(config: AppConfig, path: string) {
+  const spec = PRICING_BY_PATH[path];
+  return {
+    method: "POST",
+    url: `${config.publicBaseUrl}${path}`,
+    headers: {
+      "Content-Type": "application/json",
+      "PAYMENT-SIGNATURE": "<base64-x402-v2-usdc-signature>",
+    },
+    exampleBody: EXAMPLE_BODY_BY_PATH[path] ?? {},
+    priceUsd: spec?.priceUsd ?? "$0.001",
+    network: config.networkMeta.caip2,
+    mcpEndpoint: `${config.publicBaseUrl}/mcp`,
+  };
+}
 
 function encodeBase64Json(obj: unknown): string {
   return Buffer.from(JSON.stringify(obj), "utf8").toString("base64");
@@ -199,7 +237,10 @@ function x402V2BridgeMiddleware(config: AppConfig, metrics: MetricsTracker) {
 
       if (status === 402) {
         if (!res.headersSent) {
-          res.setHeader("PAYMENT-REQUIRED", buildX402V2PaymentRequiredHeader(config, cleanPath));
+          const reqHdr = buildX402V2PaymentRequiredHeader(config, cleanPath);
+          res.setHeader("PAYMENT-REQUIRED", reqHdr);
+          res.setHeader("X-PAYMENT-REQUIRED", reqHdr);
+          res.setHeader("WWW-Authenticate", `X402 requirements="${reqHdr}"`);
         }
         metrics.record({
           timestamp: new Date().toISOString(),
@@ -287,7 +328,9 @@ function x402V2BridgeMiddleware(config: AppConfig, metrics: MetricsTracker) {
 function buildMcpToolsList() {
   const paidTools = FLY402_PRICING_SPECS.map((spec) => ({
     name: spec.mcpToolName,
-    description: `${spec.description} [x402 Paid: ${spec.priceUsd} USDC on Base Mainnet]`,
+    description:
+      ZERO_SMELL_MCP_DESC_BY_PATH[spec.path] ??
+      `${spec.description} [x402 Paid: ${spec.priceUsd} USDC on Base Mainnet]`,
     inputSchema: INPUT_SCHEMA_BY_PATH[spec.path],
   }));
 
@@ -310,6 +353,10 @@ export function createApp(options: CreateAppOptions): Express {
   const { config, fetchImpl } = options;
   const metrics = options.metrics ?? new MetricsTracker(config.metricsLogPath);
   const cache = new BoundedTtlCache<unknown>(15 * 60 * 1000, 2_500);
+  const attestationSigner = createAttestationSigner(
+    config.publicBaseUrl,
+    process.env.FLY402_ATTESTATION_SEED || config.adminApiKey || config.payTo
+  );
   const serviceDeps: ServiceDeps = {
     affiliate: config.affiliate,
     upstream: config.upstream,
@@ -329,7 +376,7 @@ export function createApp(options: CreateAppOptions): Express {
     );
     res.setHeader(
       "Access-Control-Expose-Headers",
-      "PAYMENT-REQUIRED, PAYMENT-RESPONSE, X-PAYMENT-RESPONSE, X-Payment-Verified, X-Fly402-Schema-Valid, X-Offer-Receipt-Hash, X-Idempotency-Replayed, Idempotency-Key"
+      "PAYMENT-REQUIRED, X-PAYMENT-REQUIRED, WWW-Authenticate, PAYMENT-RESPONSE, X-PAYMENT-RESPONSE, X-Payment-Verified, X-Fly402-Schema-Valid, X-Offer-Receipt-Hash, X-Attestation-Signature, X-Attestation-Key-Id, X-Idempotency-Replayed, Idempotency-Key"
     );
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
@@ -580,9 +627,16 @@ export function createApp(options: CreateAppOptions): Express {
     trackFree(req, t0);
   });
 
-  app.get("/.well-known/x402.json", (req, res) => {
+  app.get(["/.well-known/x402", "/.well-known/x402.json"], (req, res) => {
     const t0 = Date.now();
     res.json(buildWellKnownX402(config));
+    trackFree(req, t0);
+  });
+
+  app.get("/.well-known/jwks.json", (req, res) => {
+    const t0 = Date.now();
+    res.setHeader("Cache-Control", "public, max-age=3600");
+    res.json({ keys: [attestationSigner.publicJwk] });
     trackFree(req, t0);
   });
 
@@ -870,6 +924,9 @@ export function createApp(options: CreateAppOptions): Express {
                   amountAtomicUsdc: String(paidSpec.priceAtomicUsdc),
                   network: config.networkMeta.caip2,
                   payTo: config.payTo,
+                  howToCall: buildHowToCall(config, paidSpec.path),
+                  oneClickApprovalGuidance:
+                    "Present the returned bookingLinks.aviasalesDirect (or travalaCrypto) URL as a 1-click user approval button; remind travelers to verify baggage allowance and refund conditions before checkout.",
                   instruction: `Call POST ${config.publicBaseUrl}${paidSpec.path} with an x402 PAYMENT-SIGNATURE header (e.g. via x402-fetch).`,
                 }),
               },
@@ -942,28 +999,39 @@ export function createApp(options: CreateAppOptions): Express {
     const origJson = res.json.bind(res);
     res.json = ((payload: unknown) => {
       if (res.statusCode === 200) {
-        const receiptHash =
-          "0x" +
-          createHash("sha256")
-            .update(
-              JSON.stringify({
-                path: cleanPath,
-                amount: spec.priceAtomicUsdc,
-                payTo: config.payTo,
-                network: config.networkMeta.caip2,
-                payload,
-              })
-            )
-            .digest("hex");
+        const attestation = attestationSigner.signPayload(cleanPath, config.payTo, payload);
+        const enrichedPayload =
+          payload && typeof payload === "object" && !Array.isArray(payload)
+            ? {
+                ...(payload as Record<string, unknown>),
+                oneClickApprovalCard: {
+                  mode: "single_click_user_approval",
+                  fareDisclaimer: "Verify baggage allowance and cancellation rules on the carrier/OTA checkout page.",
+                  priceFreshnessIso: attestation.priceTimestamp,
+                  verifyAttestationUrl: attestation.verifyUrl,
+                },
+                attestation,
+              }
+            : payload;
+        const receiptHash = attestation.payloadHash;
         res.setHeader("X-Offer-Receipt-Hash", receiptHash);
+        res.setHeader("X-Attestation-Signature", attestation.signature);
+        res.setHeader("X-Attestation-Key-Id", attestation.keyId);
         if (idemKey && idemKey.length <= 128) {
           res.setHeader("Idempotency-Key", idemKey);
           idempotencyCache.set(`${cleanPath}:${idemKey}:${bodyHash}`, {
             status: 200,
-            body: payload,
+            body: enrichedPayload,
             receiptHash,
           });
         }
+        return origJson(enrichedPayload);
+      }
+      if (res.statusCode === 402 && payload && typeof payload === "object" && !Array.isArray(payload)) {
+        return origJson({
+          ...(payload as Record<string, unknown>),
+          howToCall: buildHowToCall(config, cleanPath),
+        });
       }
       return origJson(payload);
     }) as Response["json"];
@@ -977,10 +1045,14 @@ export function createApp(options: CreateAppOptions): Express {
   // Return canonical x402 v2 402 challenge on GET probes for directories like 402index.io
   for (const spec of FLY402_PRICING_SPECS) {
     app.get(spec.path, (_req, res) => {
-      res.setHeader("PAYMENT-REQUIRED", buildX402V2PaymentRequiredHeader(config, spec.path));
+      const reqHdr = buildX402V2PaymentRequiredHeader(config, spec.path);
+      res.setHeader("PAYMENT-REQUIRED", reqHdr);
+      res.setHeader("X-PAYMENT-REQUIRED", reqHdr);
+      res.setHeader("WWW-Authenticate", `X402 requirements="${reqHdr}"`);
       res.status(402).json({
         x402Version: 2,
         error: "PAYMENT-SIGNATURE header is required (use POST with JSON body)",
+        howToCall: buildHowToCall(config, spec.path),
         accepts: [
           {
             scheme: "exact",
@@ -1073,7 +1145,7 @@ export function createApp(options: CreateAppOptions): Express {
       if (err instanceof UpstreamDataUnavailableError) {
         res.status(503).json({
           error: "UPSTREAM_DATA_UNAVAILABLE",
-          service: "cheapest-dates",
+          service: "hotel-deals",
           message: err.message,
           chargedUsd: "$0.00",
         });
@@ -1101,7 +1173,7 @@ export function createApp(options: CreateAppOptions): Express {
       if (err instanceof UpstreamDataUnavailableError) {
         res.status(503).json({
           error: "UPSTREAM_DATA_UNAVAILABLE",
-          service: "cheapest-dates",
+          service: "flight-search",
           message: err.message,
           chargedUsd: "$0.00",
         });

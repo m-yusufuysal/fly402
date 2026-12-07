@@ -184,8 +184,16 @@ describe("Fly402 — Full x402 v2, Dual-Affiliate & MCP E2E Suite", () => {
     expect(r1.status).toBe(200);
     expect(r1.headers.get("payment-response")).toBeTruthy();
     expect(r1.headers.get("x-fly402-schema-valid")).toBe("true");
-    const d1 = (await r1.json()) as { matches: Array<{ iata: string }> };
+    expect(r1.headers.get("x-attestation-signature")).toBeTruthy();
+    const d1 = (await r1.json()) as {
+      matches: Array<{ iata: string }>;
+      attestation: { algorithm: string; signature: string; verifyUrl: string };
+      oneClickApprovalCard: { mode: string };
+    };
     expect(d1.matches.some((m) => m.iata === "IST")).toBe(true);
+    expect(d1.attestation?.algorithm).toBe("Ed25519");
+    expect(d1.attestation?.signature).toBeTruthy();
+    expect(d1.oneClickApprovalCard?.mode).toBe("single_click_user_approval");
 
     // 2. flight-deal-score ($0.005)
     const r2 = await fetchWithPay(`${serverUrl}${FLIGHT_DEAL_SCORE_PATH}`, {
@@ -272,8 +280,10 @@ describe("Fly402 — Full x402 v2, Dual-Affiliate & MCP E2E Suite", () => {
   });
 
   it("exposes 7 MCP tools, 100% consistent OpenAPI + x402 discovery, and forensic metrics", async () => {
-    const [x402Res, openapiRes, samplesRes, mcpRes, metricsUnauth, metricsAuth] = await Promise.all([
+    const [x402Res, x402BareRes, jwksRes, openapiRes, samplesRes, mcpRes, metricsUnauth, metricsAuth] = await Promise.all([
       fetch(`${serverUrl}/.well-known/x402.json`).then((r) => r.json()),
+      fetch(`${serverUrl}/.well-known/x402`).then((r) => r.json()),
+      fetch(`${serverUrl}/.well-known/jwks.json`).then((r) => r.json()),
       fetch(`${serverUrl}/openapi.json`).then((r) => r.json()),
       fetch(`${serverUrl}/api/v1/samples`).then((r) => r.json()),
       fetch(`${serverUrl}/mcp`, {
@@ -287,6 +297,10 @@ describe("Fly402 — Full x402 v2, Dual-Affiliate & MCP E2E Suite", () => {
       ),
     ]);
 
+    expect(x402Res.version).toBe(1);
+    expect(x402Res.resources.length).toBe(5);
+    expect(x402BareRes.resources.length).toBe(5);
+    expect(jwksRes.keys[0].alg).toBe("EdDSA");
     expect(x402Res.endpoints.length).toBe(5);
     for (const spec of FLY402_PRICING_SPECS) {
       const openApiOp = openapiRes.paths[spec.path]?.post;
