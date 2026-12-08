@@ -270,7 +270,9 @@ export function buildOpenApiSpec(config: AppConfig) {
       title: "Fly402 — Autonomous Flight & Hotel Deal Oracle API",
       version: config.serviceVersion,
       description:
-        "Pay-per-call Base Mainnet x402 v2 flight & hotel deal oracle with dual Travelpayouts + Travala affiliate links and agent USDC cashback attribution.",
+        "Pay-per-call x402 v2 (Base & Solana USDC) + Remote MCP (8 tools) + UCP 1.0 flight & hotel deal oracle with Paid-on-Proof HTTP 503 ($0 charged on upstream outage), Ed25519 JWKS attestations, 1-Click Approval cards, and dual Travelpayouts + Travala booking links.",
+      "x-guidance":
+        "Start free: call GET /api/v1/trust or GET /api/v1/free-flight-preview?origin=IST&destination=LHR to verify speed and Ed25519 signatures at $0. For a complete flight + hotel itinerary in one call, use POST /api/v1/trip-bundle ($0.008). For live flights use POST /api/v1/flight-search ($0.020) or POST /api/v1/cheapest-dates ($0.006). For live hotels use POST /api/v1/hotel-deals ($0.012). Paid-on-Proof guarantee: HTTP 503 never charges USDC.",
       contact: {
         name: "Fly402 Operations",
         email: "ops@baseguard.xyz",

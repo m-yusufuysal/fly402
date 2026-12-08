@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import express, { type Express, type NextFunction, type Request, type Response } from "express";
 import { paymentMiddleware } from "x402-express";
 import { buildFlightAffiliateLinks } from "./affiliate.js";
+import { getAirportByIata, haversineDistanceKm } from "./airports.js";
 import { createAttestationSigner } from "./attestation.js";
 import { BoundedTtlCache } from "./cache.js";
 import {
@@ -154,6 +155,22 @@ function buildX402V2PaymentRequiredHeader(config: AppConfig, path: string): stri
           version: config.networkMeta.usdcEip712Version,
         },
       },
+      ...(process.env.X402_SOLANA_PAY_TO?.trim()
+        ? [
+            {
+              scheme: "exact",
+              network: "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+              amount: String(spec?.priceAtomicUsdc ?? 1000),
+              asset: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+              payTo: process.env.X402_SOLANA_PAY_TO.trim(),
+              maxTimeoutSeconds: 60,
+              extra: {
+                name: "USD Coin",
+                facilitators: ["payai", "coinbase"],
+              },
+            },
+          ]
+        : []),
     ],
     extensions: {
       bazaar: {
@@ -610,6 +627,7 @@ export function createApp(options: CreateAppOptions): Express {
       network: config.network,
       caip2: config.networkMeta.caip2,
       payTo: config.payTo,
+      solanaPayTo: process.env.X402_SOLANA_PAY_TO?.trim() || null,
       endpoints: FLY402_PRICING_SPECS.length,
       mcpTools: FLY402_PRICING_SPECS.length + 2,
       affiliateReady: {
@@ -623,6 +641,100 @@ export function createApp(options: CreateAppOptions): Express {
       cache: cache.getStats(),
       timestamp: new Date().toISOString(),
     });
+    trackFree(req, t0);
+  });
+
+  // Free Ed25519-signed Agent Trust & SLA Proof (zero-friction trust verification before paying)
+  app.get("/api/v1/trust", (req, res) => {
+    const t0 = Date.now();
+    const core = {
+      schemaVersion: "1.0.0",
+      service: config.serviceName,
+      version: config.serviceVersion,
+      guarantees: {
+        paidOnProof503: "HTTP 503 skips settlement ($0.00 USDC charged if upstream travel feed is unavailable)",
+        zeroHiddenMarkup: true,
+        cryptographicAttestation: "Ed25519 JWKS (/.well-known/jwks.json) + deterministic SHA-256 offerReceiptHash",
+        oneClickApprovalCard: true,
+      },
+      paymentRails: [
+        { network: config.networkMeta.caip2, asset: "USDC", payTo: config.payTo, facilitators: ["coinbase"] },
+        ...(process.env.X402_SOLANA_PAY_TO?.trim()
+          ? [
+              {
+                network: "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+                asset: "USDC",
+                payTo: process.env.X402_SOLANA_PAY_TO.trim(),
+                facilitators: ["payai", "coinbase"],
+              },
+            ]
+          : []),
+      ],
+      standards: {
+        x402: `${config.publicBaseUrl}/.well-known/x402`,
+        openApi: `${config.publicBaseUrl}/openapi.json`,
+        mcp: `${config.publicBaseUrl}/mcp`,
+        ucp: `${config.publicBaseUrl}/.well-known/ucp.json`,
+        jwks: `${config.publicBaseUrl}/.well-known/jwks.json`,
+      },
+      freeTryBeforePay: `${config.publicBaseUrl}/api/v1/free-flight-preview?origin=IST&destination=LHR`,
+      timestamp: new Date().toISOString(),
+    };
+    const ed25519Attestation = attestationSigner.signPayload("/api/v1/trust", config.payTo, core);
+    res.setHeader("Cache-Control", "public, max-age=60");
+    res.setHeader("X-Attestation-Signature", ed25519Attestation.signature);
+    res.setHeader("X-Attestation-Key-Id", ed25519Attestation.keyId);
+    res.json({ ...core, ed25519Attestation });
+    trackFree(req, t0);
+  });
+
+  // Free Try-Before-You-Pay Flight Preview (zero cost, signed benchmark + direct /go/ booking link)
+  app.get("/api/v1/free-flight-preview", (req, res) => {
+    const t0 = Date.now();
+    const originCode = String(req.query.origin || "IST").trim().toUpperCase();
+    const destCode = String(req.query.destination || "LHR").trim().toUpperCase();
+    const originA = getAirportByIata(originCode);
+    const destA = getAirportByIata(destCode);
+    if (!originA || !destA || originCode === destCode) {
+      res.status(400).json({
+        error: "INVALID_ROUTE",
+        message: "Provide valid 3-letter IATA codes in ?origin=IST&destination=LHR.",
+      });
+      trackFree(req, t0);
+      return;
+    }
+    const distanceKm = Math.round(haversineDistanceKm(originA, destA));
+    const fairBenchmarkUsd = Math.max(45, Math.round(distanceKm * 0.085));
+    const stealThresholdUsd = Math.max(30, Math.round(fairBenchmarkUsd * 0.65));
+    const previewCore = {
+      mode: "FREE_PREVIEW",
+      route: {
+        origin: { iata: originA.iata, city: originA.city, country: originA.country },
+        destination: { iata: destA.iata, city: destA.city, country: destA.country },
+        distanceKm,
+      },
+      benchmark: {
+        fairEconomyUsd: fairBenchmarkUsd,
+        stealThresholdUsd,
+        currency: "USD",
+      },
+      directBookingUrl: `${config.publicBaseUrl}/go/${originA.iata}-${destA.iata}`,
+      upgradeForLiveItineraries: {
+        flightSearch: { endpoint: `${config.publicBaseUrl}/api/v1/flight-search`, priceUsd: "$0.020" },
+        hotelDeals: { endpoint: `${config.publicBaseUrl}/api/v1/hotel-deals`, priceUsd: "$0.012" },
+        tripBundle: { endpoint: `${config.publicBaseUrl}/api/v1/trip-bundle`, priceUsd: "$0.008" },
+      },
+      timestamp: new Date().toISOString(),
+    };
+    const ed25519Attestation = attestationSigner.signPayload(
+      "/api/v1/free-flight-preview",
+      config.payTo,
+      previewCore
+    );
+    res.setHeader("Cache-Control", "public, max-age=120");
+    res.setHeader("X-Attestation-Signature", ed25519Attestation.signature);
+    res.setHeader("X-Attestation-Key-Id", ed25519Attestation.keyId);
+    res.json({ ...previewCore, ed25519Attestation });
     trackFree(req, t0);
   });
 
