@@ -448,25 +448,66 @@ export function renderLandingHtml(config: AppConfig): string {
     a:hover { text-decoration:underline; }
     .links { display:flex; flex-wrap:wrap; gap:12px; margin-top:20px; }
     .pill { padding:8px 14px; border-radius:8px; border:1px solid var(--border); background:var(--card); font-size:0.9rem; }
+    .search-box { background:linear-gradient(135deg,#0f172a,#111c33); border:1px solid #1e3a5f; border-radius:14px; padding:22px; margin:26px 0; }
+    .search-grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap:12px; margin-top:14px; align-items:end; }
+    .search-grid label { display:block; font-size:12px; color:var(--muted); margin-bottom:4px; font-weight:600; }
+    .search-grid input { width:100%; padding:10px 12px; border-radius:8px; border:1px solid var(--border); background:#020617; color:var(--text); font-size:0.95rem; }
+    .btn { display:inline-block; padding:11px 18px; border-radius:8px; background:var(--accent); color:#020617; font-weight:700; border:none; cursor:pointer; font-size:0.95rem; text-align:center; }
+    .btn:hover { opacity:0.9; text-decoration:none; }
+    .deals-grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:12px; margin:16px 0 32px; }
+    .deal-card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:14px; display:flex; flex-direction:column; justify-content:space-between; gap:8px; }
+    .deal-price { font-size:1.35rem; font-weight:800; color:var(--green); }
+    .route-links { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+    .route-chip { padding:5px 10px; border-radius:6px; border:1px solid var(--border); background:#0b1324; font-size:0.82rem; color:#cbd5e1; }
   </style>
 </head>
 <body>
   <div class="wrap">
-    <span class="badge">BASE MAINNET x402 v2 &bull; REMOTE MCP &bull; DUAL AFFILIATE ENGINE</span>
+    <span class="badge">LIVE FLIGHT DEALS &bull; BASE x402 v2 &bull; REMOTE MCP &bull; UCP 1.0</span>
     <h1>Fly402</h1>
     <p class="lead">
-      Autonomous AI-Agent Flight &amp; Hotel Deal Oracle on Base Mainnet (<code>${config.networkMeta.caip2}</code>).
-      Pay-per-call USDC intelligence from <strong>$0.001 to $0.020</strong> with <strong>Paid-on-Proof 503 protection</strong> ($0 charged if upstream is unavailable) and dual-rail <strong>Travelpayouts + Travala</strong> affiliate links with <code>referrerWallet</code> USDC cashback attribution.
+      Find cheap flights &amp; hotel deals worldwide with zero hidden markups — built for both human travelers and autonomous AI agents on Base Mainnet (<code>${config.networkMeta.caip2}</code>).
     </p>
 
+    <div class="search-box">
+      <h2 style="margin:0 0 4px;font-size:1.25rem;">Quick Flight Search</h2>
+      <p class="muted" style="margin:0;">Enter 3-letter airport codes (e.g. IST, LHR, JFK, DXB, BCN) to compare live fares instantly.</p>
+      <form id="fly-search-form" class="search-grid">
+        <div>
+          <label for="f-origin">From (IATA)</label>
+          <input id="f-origin" name="origin" value="IST" maxlength="3" required pattern="[A-Za-z]{3}" placeholder="IST" />
+        </div>
+        <div>
+          <label for="f-dest">To (IATA)</label>
+          <input id="f-dest" name="dest" value="LHR" maxlength="3" required pattern="[A-Za-z]{3}" placeholder="LHR" />
+        </div>
+        <div>
+          <label for="f-depart">Depart Date</label>
+          <input id="f-depart" name="depart" type="date" required />
+        </div>
+        <div>
+          <label for="f-return">Return (Optional)</label>
+          <input id="f-return" name="ret" type="date" />
+        </div>
+        <div>
+          <button type="submit" class="btn" style="width:100%;">Search Flights &rarr;</button>
+        </div>
+      </form>
+    </div>
+
+    <h2>Today's Live Steal Deals</h2>
+    <div id="live-deals-board" class="deals-grid">
+      <div class="deal-card"><div class="muted">Loading live flight deals...</div></div>
+    </div>
+
     <div class="links">
-      <a class="pill" href="/api/v1/samples">Free SHA-256 Samples</a>
-      <a class="pill" href="/.well-known/x402.json">/.well-known/x402.json</a>
-      <a class="pill" href="/.well-known/agent.json">/.well-known/agent.json</a>
+      <a class="pill" href="/api/v1/steal-deals/feed.json">Live Deals JSON</a>
+      <a class="pill" href="/api/v1/steal-deals/rss.xml">Deals RSS</a>
+      <a class="pill" href="/.well-known/x402">/.well-known/x402</a>
+      <a class="pill" href="/.well-known/ucp.json">/.well-known/ucp.json</a>
       <a class="pill" href="/openapi.json">/openapi.json</a>
       <a class="pill" href="/llms.txt">/llms.txt</a>
-      <a class="pill" href="/skill.md">/skill.md</a>
-      <a class="pill" href="/mcp">/mcp (7 Tools)</a>
+      <a class="pill" href="/mcp">/mcp (8 Tools)</a>
     </div>
 
     <div class="grid">
@@ -484,7 +525,7 @@ export function renderLandingHtml(config: AppConfig): string {
       </div>
     </div>
 
-    <h2>5 Paid x402 v2 Endpoints</h2>
+    <h2>6 Paid x402 v2 Endpoints</h2>
     <table>
       <thead>
         <tr>
@@ -498,7 +539,23 @@ export function renderLandingHtml(config: AppConfig): string {
       <tbody>${endpointRows}</tbody>
     </table>
 
-    <h2 style="margin-top:36px;">Remote MCP Configuration (7 Tools)</h2>
+    <h2 style="margin-top:32px;">Popular International Flight Routes (105 Corridors)</h2>
+    <div class="route-links">
+      <a class="route-chip" href="/routes/ist-to-lhr">IST &rarr; LHR</a>
+      <a class="route-chip" href="/routes/ist-to-cdg">IST &rarr; CDG</a>
+      <a class="route-chip" href="/routes/ist-to-dxb">IST &rarr; DXB</a>
+      <a class="route-chip" href="/routes/ist-to-jfk">IST &rarr; JFK</a>
+      <a class="route-chip" href="/routes/ist-to-bcn">IST &rarr; BCN</a>
+      <a class="route-chip" href="/routes/lhr-to-jfk">LHR &rarr; JFK</a>
+      <a class="route-chip" href="/routes/lhr-to-bcn">LHR &rarr; BCN</a>
+      <a class="route-chip" href="/routes/jfk-to-cdg">JFK &rarr; CDG</a>
+      <a class="route-chip" href="/routes/dxb-to-bkk">DXB &rarr; BKK</a>
+      <a class="route-chip" href="/routes/lax-to-hnd">LAX &rarr; HND</a>
+      <a class="route-chip" href="/routes/sin-to-hnd">SIN &rarr; HND</a>
+      <a class="route-chip" href="/sitemap.xml">All 105 Routes (Sitemap)</a>
+    </div>
+
+    <h2 style="margin-top:36px;">Remote MCP Configuration (8 Tools)</h2>
     <pre>{
   "mcpServers": {
     "fly402": {
@@ -507,6 +564,42 @@ export function renderLandingHtml(config: AppConfig): string {
   }
 }</pre>
   </div>
+  <script>
+    (function () {
+      var d = new Date(Date.now() + 21 * 86400000).toISOString().slice(0, 10);
+      var depEl = document.getElementById("f-depart");
+      if (depEl && !depEl.value) depEl.value = d;
+      var form = document.getElementById("fly-search-form");
+      if (form) {
+        form.addEventListener("submit", function (e) {
+          e.preventDefault();
+          var o = document.getElementById("f-origin").value.trim().toUpperCase();
+          var dst = document.getElementById("f-dest").value.trim().toUpperCase();
+          var dep = document.getElementById("f-depart").value;
+          var ret = document.getElementById("f-return").value;
+          if (!/^[A-Z]{3}$/.test(o) || !/^[A-Z]{3}$/.test(dst)) return;
+          var qs = "?depart=" + encodeURIComponent(dep) + (ret ? "&return=" + encodeURIComponent(ret) : "");
+          window.open("/go/" + o + "-" + dst + qs, "_blank", "noopener");
+        });
+      }
+      fetch("/api/v1/steal-deals/feed.json")
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          var board = document.getElementById("live-deals-board");
+          if (!board || !data || !Array.isArray(data.deals)) return;
+          board.innerHTML = data.deals.slice(0, 8).map(function (deal) {
+            var pair = deal.origin + "-" + deal.destination;
+            return '<div class="deal-card">'
+              + '<div><div style="font-weight:700;font-size:1rem;">' + deal.origin + ' &rarr; ' + deal.destination + '</div>'
+              + '<div class="muted">' + (deal.departDate || '') + (deal.airline ? ' &bull; ' + deal.airline : '') + '</div></div>'
+              + '<div class="deal-price">$' + deal.priceUsd + '</div>'
+              + '<a class="btn" href="/go/' + pair + '" target="_blank" rel="nofollow sponsored noopener">Book Deal &rarr;</a>'
+              + '</div>';
+          }).join("");
+        })
+        .catch(function () {});
+    })();
+  </script>
 </body>
 </html>`;
 }

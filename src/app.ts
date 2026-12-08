@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import express, { type Express, type NextFunction, type Request, type Response } from "express";
 import { paymentMiddleware } from "x402-express";
+import { buildFlightAffiliateLinks } from "./affiliate.js";
 import { createAttestationSigner } from "./attestation.js";
 import { BoundedTtlCache } from "./cache.js";
 import {
@@ -536,7 +537,15 @@ export function createApp(options: CreateAppOptions): Express {
     trackFree(req, t0);
   });
 
-  // Clean branded affiliate redirect: /go/LHR-BCN -> live marker=818451 direct flight deal
+  // IndexNow verification file for instant Bing / Yandex / AI-search indexing
+  const INDEXNOW_KEY = "fly402indexnowkey2026baseguard";
+  app.get(`/${INDEXNOW_KEY}.txt`, (_req, res) => {
+    res.setHeader("Content-Type", "text/plain; charset=utf-8");
+    res.setHeader("Cache-Control", "public, max-age=86400");
+    res.send(INDEXNOW_KEY);
+  });
+
+  // Clean branded affiliate redirect: /go/LHR-BCN(?depart=YYYY-MM-DD&return=YYYY-MM-DD) -> tracked marker=818451 deal
   app.get("/go/:pair", async (req, res) => {
     const t0 = Date.now();
     const match = String(req.params.pair || "")
@@ -549,6 +558,27 @@ export function createApp(options: CreateAppOptions): Express {
       return;
     }
     const [, origin, dest] = match;
+    const departRaw = typeof req.query.depart === "string" ? req.query.depart.trim() : "";
+    const returnRaw = typeof req.query.return === "string" ? req.query.return.trim() : "";
+    const adultsRaw = Number(req.query.adults || 1);
+    const adults = Number.isFinite(adultsRaw) && adultsRaw >= 1 && adultsRaw <= 9 ? Math.floor(adultsRaw) : 1;
+
+    if (/^\d{4}-\d{2}-\d{2}$/.test(departRaw)) {
+      const links = buildFlightAffiliateLinks(
+        {
+          origin,
+          destination: dest,
+          departDate: departRaw,
+          returnDate: /^\d{4}-\d{2}-\d{2}$/.test(returnRaw) ? returnRaw : undefined,
+          adults,
+        },
+        config.affiliate
+      );
+      trackFree(req, t0);
+      res.redirect(302, links.travelpayouts.url);
+      return;
+    }
+
     const hubData = await getHubStealDeals(origin, config, cache, fetchImpl);
     const deal = hubData.deals.find((d) => d.destination === dest);
     trackFree(req, t0);
@@ -556,7 +586,12 @@ export function createApp(options: CreateAppOptions): Express {
       res.redirect(302, deal.bookingLinks.travelpayouts.url);
       return;
     }
-    res.redirect(302, `/routes/${origin.toLowerCase()}-to-${dest.toLowerCase()}`);
+    const fallbackDepart = new Date(Date.now() + 21 * 86_400_000).toISOString().slice(0, 10);
+    const fallbackLinks = buildFlightAffiliateLinks(
+      { origin, destination: dest, departDate: fallbackDepart, adults },
+      config.affiliate
+    );
+    res.redirect(302, fallbackLinks.travelpayouts.url);
   });
 
   const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#070b14"/><path d="M52 18L12 31l15 6 6 15 19-34z" fill="#38bdf8"/><path d="M27 37l25-19-19 34-6-15z" fill="#34d399"/></svg>`;

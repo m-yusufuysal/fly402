@@ -293,14 +293,39 @@ export function renderRoutePageHtml(slug: string, config: AppConfig): string | n
     <h1>${esc(originA.city)} (${route.origin}) → ${esc(destA.city)} (${route.destination}) Live Flight API</h1>
     <p>${esc(description)}</p>
     <div class="card">
-      <h2>Route Benchmarks</h2>
+      <h2>Search Live ${route.origin} &rarr; ${route.destination} Flights</h2>
+      <form id="route-search" style="display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:14px;">
+        <div>
+          <label style="display:block;font-size:12px;color:#94a3b8;margin-bottom:4px;">Depart Date</label>
+          <input id="r-depart" type="date" value="${departSample}" required style="padding:9px 12px;border-radius:8px;border:1px solid #1e293b;background:#020617;color:#e2e8f0;" />
+        </div>
+        <div>
+          <label style="display:block;font-size:12px;color:#94a3b8;margin-bottom:4px;">Return (Optional)</label>
+          <input id="r-return" type="date" style="padding:9px 12px;border-radius:8px;border:1px solid #1e293b;background:#020617;color:#e2e8f0;" />
+        </div>
+        <button type="submit" style="padding:10px 16px;border-radius:8px;background:#38bdf8;color:#020617;font-weight:700;border:none;cursor:pointer;">Check Live Prices &rarr;</button>
+      </form>
+      <script>
+        (function(){
+          var dep = document.getElementById("r-depart");
+          if (dep) dep.value = new Date(Date.now() + 21 * 86400000).toISOString().slice(0, 10);
+          var f = document.getElementById("route-search");
+          if (f) f.addEventListener("submit", function(e){
+            e.preventDefault();
+            var d = document.getElementById("r-depart").value;
+            var r = document.getElementById("r-return").value;
+            window.open("/go/${route.origin}-${route.destination}?depart=" + encodeURIComponent(d) + (r ? "&return=" + encodeURIComponent(r) : ""), "_blank", "noopener");
+          });
+        })();
+      </script>
+      <h3>Route Benchmarks</h3>
       <ul>
         <li><strong>Distance:</strong> ${metrics.distanceKm} km (${metrics.distanceMiles} miles)</li>
         <li><strong>Fair Economy Benchmark:</strong> ~$${metrics.expectedFairPriceUsd} USD</li>
         <li><strong>STEAL Grade Threshold:</strong> ≤ $${route.sampleStealUsd} USD (${metrics.centsPerMile}¢ / mile)</li>
         <li><strong>Paid-on-Proof Protection:</strong> HTTP 503 if upstream is unavailable ($0.00 charged)</li>
       </ul>
-      <p>Direct tracked booking search: <a href="${esc(links.travelpayouts.url)}" rel="nofollow sponsored">Search ${route.origin}→${route.destination} Flights</a> · <a href="${esc(links.travala.url)}" rel="nofollow sponsored">Book with Crypto (Travala)</a></p>
+      <p>Direct tracked booking search: <a href="/go/${route.origin}-${route.destination}" rel="nofollow sponsored">Search ${route.origin}→${route.destination} Flights</a> · <a href="${esc(links.travala.url)}" rel="nofollow sponsored">Book with Crypto (Travala)</a></p>
     </div>
     <div class="card">
       <h2>Call from Any AI Agent (Zero API Keys, $0.020 USDC)</h2>
