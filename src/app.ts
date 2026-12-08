@@ -28,6 +28,7 @@ import {
   renderRoutePageHtml,
 } from "./geo.js";
 import {
+  broadcastTopStealDeals,
   getAllHubStealDeals,
   getHubStealDeals,
   renderStealDealsRssXml,
@@ -783,6 +784,18 @@ export function createApp(options: CreateAppOptions): Express {
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     res.send(html);
     trackFree(req, t0);
+  });
+
+  app.post("/api/v1/admin/broadcast-deals", async (req, res) => {
+    if (config.adminApiKey) {
+      const auth = req.header("authorization") || "";
+      if (auth !== `Bearer ${config.adminApiKey}`) {
+        res.status(401).json({ error: "UNAUTHORIZED", message: "Valid Bearer token required." });
+        return;
+      }
+    }
+    const result = await broadcastTopStealDeals(config, cache, fetchImpl);
+    res.json(result);
   });
 
   app.get("/api/v1/metrics", (req, res) => {

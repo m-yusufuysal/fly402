@@ -151,3 +151,58 @@ ${items}
 </rss>
 `;
 }
+
+export async function broadcastTopStealDeals(
+  config: AppConfig,
+  cache: BoundedTtlCache<unknown>,
+  fetchImpl?: typeof fetch
+): Promise<{ sent: boolean; telegramStatus: number | null; discordStatus: number | null; dealCount: number }> {
+  const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
+  const chatId = process.env.TELEGRAM_CHAT_ID?.trim();
+  const discordUrl = process.env.DISCORD_WEBHOOK_URL?.trim();
+  const fetcher = fetchImpl ?? fetch;
+
+  const deals = await getAllHubStealDeals(config, cache, fetchImpl);
+  const top = deals.slice(0, 5);
+  if (top.length === 0) {
+    return { sent: false, telegramStatus: null, discordStatus: null, dealCount: 0 };
+  }
+
+  const lines = top.map(
+    (d, i) =>
+      `${i + 1}. [${d.dealGrade}] ${d.origin} -> ${d.destination} (${d.destinationCity}) — $${d.price} USD | ${d.airline} (${d.stops === 0 ? "Direct" : `${d.stops} stop`}) | ${d.departDate}\n   Book: ${d.bookingLinks.travelpayouts.url}`
+  );
+  const message = `✈️ Fly402 Today's Top Flight Steals\n\n${lines.join("\n\n")}\n\nSearch more: ${config.publicBaseUrl}`;
+
+  let telegramStatus: number | null = null;
+  let discordStatus: number | null = null;
+
+  if (token && chatId) {
+    const tgRes = await fetcher(`https://api.telegram.org/bot${token}/sendMessage`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chat_id: chatId,
+        text: message,
+        disable_web_page_preview: true,
+      }),
+    });
+    telegramStatus = tgRes.status;
+  }
+
+  if (discordUrl) {
+    const dcRes = await fetcher(discordUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ content: message }),
+    });
+    discordStatus = dcRes.status;
+  }
+
+  return {
+    sent: Boolean((telegramStatus && telegramStatus >= 200 && telegramStatus < 300) || (discordStatus && discordStatus >= 200 && discordStatus < 300)),
+    telegramStatus,
+    discordStatus,
+    dealCount: top.length,
+  };
+}
