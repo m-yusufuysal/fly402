@@ -27,6 +27,7 @@ import {
   buildRobotsTxt,
   buildSitemapXml,
   renderGeoGuideHtml,
+  renderRegionHubHtml,
   renderRoutePageHtml,
 } from "./geo.js";
 import { renderTurkishHubHtml, renderTurkishRouteHtml } from "./geo-tr.js";
@@ -937,6 +938,18 @@ export function createApp(options: CreateAppOptions): Express {
     const html = renderRoutePageHtml(String(req.params.slug || ""), config);
     if (!html) {
       res.status(404).json({ error: "ROUTE_NOT_FOUND", message: "Route page not found. See /sitemap.xml." });
+      return;
+    }
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.send(html);
+    trackFree(req, t0);
+  });
+
+  app.get("/regions/:region", (req, res) => {
+    const t0 = Date.now();
+    const html = renderRegionHubHtml(String(req.params.region || ""), config);
+    if (!html) {
+      res.status(404).json({ error: "REGION_NOT_FOUND", message: "Valid regions: europe, americas, asia, middle-east." });
       return;
     }
     res.setHeader("Content-Type", "text/html; charset=utf-8");

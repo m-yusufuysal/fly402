@@ -480,7 +480,7 @@ export function renderHumanTravelUiHtml(config: AppConfig): string {
       </a>
       <nav class="nav-links">
         <a href="#deals">Today's Deals</a>
-        <a href="/tr">Türkçe Rotalar</a>
+        <a href="#regions">Regions</a>
         <a href="/guides/ai-agent-flight-search-x402">Guides</a>
         <a href="/llms.txt">Developers &amp; MCP</a>
       </nav>
@@ -591,10 +591,17 @@ export function renderHumanTravelUiHtml(config: AppConfig): string {
       </div>
     </section>
 
-    <section style="margin-top:42px;">
+    <section id="regions" style="margin-top:42px;">
       <div class="section-head">
-        <h2>Popular International Routes (105 Corridors)</h2>
+        <h2>Explore by Region (105 Global Corridors)</h2>
         <a href="https://t.me/fly402deal" target="_blank" rel="noopener" style="font-size:0.88rem;font-weight:700;color:var(--brand);">Daily 09:00 UTC Alerts on Telegram (@fly402deal) &rarr;</a>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px;">
+        <a class="pill active" href="/regions/europe">Europe</a>
+        <a class="pill" href="/regions/americas">US &amp; Americas</a>
+        <a class="pill" href="/regions/asia">Asia-Pacific</a>
+        <a class="pill" href="/regions/middle-east">Middle East</a>
+        <a class="pill" href="/tr">Türkiye (TR)</a>
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:8px;">
         <a class="pill" href="/routes/ist-to-lhr">Istanbul → London</a>

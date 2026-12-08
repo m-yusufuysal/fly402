@@ -187,6 +187,10 @@ export function buildSitemapXml(config: AppConfig): string {
       changefreq: "daily",
     })),
     { loc: `${config.publicBaseUrl}/tr`, priority: "0.9", changefreq: "daily" },
+    { loc: `${config.publicBaseUrl}/regions/europe`, priority: "0.9", changefreq: "daily" },
+    { loc: `${config.publicBaseUrl}/regions/americas`, priority: "0.9", changefreq: "daily" },
+    { loc: `${config.publicBaseUrl}/regions/asia`, priority: "0.9", changefreq: "daily" },
+    { loc: `${config.publicBaseUrl}/regions/middle-east`, priority: "0.9", changefreq: "daily" },
     ...TURKISH_FLIGHT_ROUTES.map((r) => ({
       loc: `${config.publicBaseUrl}/tr/${r.slug}`,
       priority: "0.85",
@@ -202,6 +206,93 @@ export function buildSitemapXml(config: AppConfig): string {
     .join("\n");
 
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries}\n</urlset>\n`;
+}
+
+export const REGION_HUBS: Record<
+  string,
+  { title: string; subtitle: string; origins: string[] }
+> = {
+  europe: {
+    title: "Europe Cheap Flights & Steal Deals",
+    subtitle: "Compare live fares departing London, Paris, Frankfurt, Amsterdam, Madrid, Berlin, and Istanbul across Europe & worldwide.",
+    origins: ["LHR", "CDG", "FRA", "AMS", "MAD", "BER", "IST", "SAW", "AYT"],
+  },
+  americas: {
+    title: "US & Americas Cheap Flights & Steal Deals",
+    subtitle: "Live transatlantic, transpacific, and domestic flight deals from New York (JFK), Los Angeles (LAX), San Francisco (SFO), Chicago (ORD), Miami (MIA), and Toronto (YYZ).",
+    origins: ["JFK", "LAX", "SFO", "ORD", "MIA", "YYZ"],
+  },
+  asia: {
+    title: "Asia-Pacific Cheap Flights & Steal Deals",
+    subtitle: "Live flight deals across Singapore (SIN), Tokyo (HND), Seoul (ICN), Bangkok (BKK), Bali (DPS), and Sydney (SYD).",
+    origins: ["SIN", "ICN", "HND", "BKK", "SYD"],
+  },
+  "middle-east": {
+    title: "Middle East Cheap Flights & Steal Deals",
+    subtitle: "Live fares from Dubai (DXB), Doha (DOH), Riyadh (RUH), and Istanbul connecting Europe, Asia, and North America.",
+    origins: ["DXB", "DOH", "RUH", "IST"],
+  },
+};
+
+export function renderRegionHubHtml(regionSlug: string, config: AppConfig): string | null {
+  const key = regionSlug.toLowerCase();
+  const hub = REGION_HUBS[key];
+  if (!hub) return null;
+
+  const routes = FEATURED_FLIGHT_ROUTES.filter(
+    (r) => hub.origins.includes(r.origin) || hub.origins.includes(r.destination)
+  );
+  const cards = routes
+    .map(
+      (r) => `<a class="card" href="/routes/${r.slug}">
+        <div class="route">${r.origin} &rarr; ${r.destination}</div>
+        <div class="meta">Steal &le; <strong>$${r.sampleStealUsd}</strong> &middot; Fair ~$${r.sampleFairUsd}</div>
+        <div class="cta">Compare Live Prices &rarr;</div>
+      </a>`
+    )
+    .join("\n");
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>${esc(hub.title)} — Fly402</title>
+  <meta name="description" content="${esc(hub.subtitle)}" />
+  <link rel="canonical" href="${esc(config.publicBaseUrl)}/regions/${esc(key)}" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <style>
+    body{margin:0;font-family:ui-sans-serif,system-ui,-apple-system,sans-serif;background:#f8fafc;color:#0f172a;line-height:1.6}
+    .wrap{max-width:1100px;margin:0 auto;padding:36px 20px 80px}
+    .nav{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:24px}
+    .pill{padding:7px 14px;border-radius:999px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;font-size:0.88rem;font-weight:700;text-decoration:none}
+    .pill.active{background:#0369a1;color:#fff;border-color:#0369a1}
+    h1{font-size:clamp(1.8rem,3.4vw,2.5rem);margin:0 0 8px}
+    .lead{color:#475569;max-width:760px;margin:0 0 24px}
+    .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+    .card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px;text-decoration:none;color:inherit;display:flex;flex-direction:column;gap:6px}
+    .card:hover{border-color:#0369a1}
+    .route{font-weight:800;font-size:1.05rem}
+    .meta{font-size:0.88rem;color:#475569}
+    .cta{font-size:0.85rem;font-weight:700;color:#0369a1}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="nav">
+      <a class="pill" href="/">&larr; Fly402 Home</a>
+      <a class="pill ${key === "europe" ? "active" : ""}" href="/regions/europe">Europe</a>
+      <a class="pill ${key === "americas" ? "active" : ""}" href="/regions/americas">US &amp; Americas</a>
+      <a class="pill ${key === "asia" ? "active" : ""}" href="/regions/asia">Asia-Pacific</a>
+      <a class="pill ${key === "middle-east" ? "active" : ""}" href="/regions/middle-east">Middle East</a>
+      <a class="pill" href="/tr">Türkiye (TR)</a>
+    </div>
+    <h1>${esc(hub.title)}</h1>
+    <p class="lead">${esc(hub.subtitle)}</p>
+    <div class="grid">${cards}</div>
+  </div>
+</body>
+</html>`;
 }
 
 export function renderRoutePageHtml(slug: string, config: AppConfig): string | null {
