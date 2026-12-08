@@ -589,17 +589,71 @@ export function renderHumanTravelUiHtml(config: AppConfig): string {
         <div class="status-msg">Loading live cheapest fares...</div>
       </div>
     </section>
+
+    <section style="margin-top:42px;">
+      <div class="section-head">
+        <h2>Popular International Routes (105 Corridors)</h2>
+        <a href="https://t.me/fly402deal" target="_blank" rel="noopener" style="font-size:0.88rem;font-weight:700;color:var(--brand);">Daily 09:00 UTC Alerts on Telegram (@fly402deal) &rarr;</a>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;">
+        <a class="pill" href="/routes/ist-to-lhr">Istanbul → London</a>
+        <a class="pill" href="/routes/ist-to-cdg">Istanbul → Paris</a>
+        <a class="pill" href="/routes/ist-to-dxb">Istanbul → Dubai</a>
+        <a class="pill" href="/routes/ist-to-jfk">Istanbul → New York</a>
+        <a class="pill" href="/routes/ist-to-bcn">Istanbul → Barcelona</a>
+        <a class="pill" href="/routes/lhr-to-jfk">London → New York</a>
+        <a class="pill" href="/routes/lhr-to-bcn">London → Barcelona</a>
+        <a class="pill" href="/routes/jfk-to-cdg">New York → Paris</a>
+        <a class="pill" href="/routes/dxb-to-bkk">Dubai → Bangkok</a>
+        <a class="pill" href="/routes/lax-to-hnd">Los Angeles → Tokyo</a>
+        <a class="pill" href="/routes/sin-to-hnd">Singapore → Tokyo</a>
+        <a class="pill" href="/sitemap.xml">All 105 Routes &rarr;</a>
+      </div>
+    </section>
+
+    <section style="margin-top:42px;background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:24px;box-shadow:var(--shadow-sm);">
+      <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;">
+        <div>
+          <div style="font-size:0.78rem;font-weight:800;letter-spacing:0.05em;color:var(--brand);text-transform:uppercase;">For AI Agents &amp; Developers</div>
+          <h2 style="margin:4px 0 0;font-size:1.35rem;">Connect Fly402 via MCP, x402 v2 (Base + Solana), or UCP 1.0</h2>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <a class="pill" href="/api/v1/trust">Ed25519 Trust Proof</a>
+          <a class="pill" href="/api/v1/free-flight-preview?origin=IST&destination=LHR">Free Preview ($0)</a>
+          <a class="pill" href="https://www.npmjs.com/package/@baseguard1324/fly402-oracle" target="_blank" rel="noopener">npm Package</a>
+        </div>
+      </div>
+      <p style="margin:0 0 16px;color:var(--ink-2);font-size:0.95rem;">
+        6 pay-per-call x402 v2 endpoints (<strong>$0.001–$0.020 USDC</strong> on <strong>Base &amp; Solana</strong>) + <strong>8 Remote MCP tools</strong> including 1-call <code>/api/v1/trip-bundle</code> (<strong>$0.008</strong> — Flight + Live Hotel + Airalo eSIM + Kiwitaxi Transfer). Protected by <strong>Paid-on-Proof HTTP 503</strong> ($0.00 charged on upstream outage) and verifiable <strong>Ed25519 JWKS</strong> signatures.
+      </p>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;">
+        <div style="background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:14px;">
+          <div style="font-size:0.8rem;font-weight:700;color:var(--ink-3);margin-bottom:6px;">1-LINE NPM / MCP INSTALL</div>
+          <code style="font-size:0.85rem;color:var(--ink);word-break:break-all;">npx -y @baseguard1324/fly402-oracle</code>
+        </div>
+        <div style="background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:14px;">
+          <div style="font-size:0.8rem;font-weight:700;color:var(--ink-3);margin-bottom:6px;">REMOTE MCP ENDPOINT (8 TOOLS)</div>
+          <code style="font-size:0.85rem;color:var(--ink);word-break:break-all;">${config.publicBaseUrl}/mcp</code>
+        </div>
+        <div style="background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:14px;">
+          <div style="font-size:0.8rem;font-weight:700;color:var(--ink-3);margin-bottom:6px;">OFFICIAL MCP REGISTRY</div>
+          <code style="font-size:0.85rem;color:var(--ink);word-break:break-all;">xyz.baseguard/fly402-oracle</code>
+        </div>
+      </div>
+    </section>
   </main>
 
   <footer>
     <div class="footer-inner">
-      <div><strong>Fly402</strong> · Live Flight &amp; Hotel Price Comparison</div>
+      <div><strong>Fly402</strong> · Live Flight &amp; Hotel Price Comparison · Powered by <a href="https://baseguard.xyz" style="color:var(--brand);font-weight:700;">BaseGuard</a></div>
       <div class="footer-links">
-        <a href="/routes/ist-to-lhr">IST→LHR</a>
-        <a href="/routes/ist-to-dxb">IST→DXB</a>
-        <a href="/routes/lhr-to-jfk">LHR→JFK</a>
+        <a href="https://t.me/fly402deal" target="_blank" rel="noopener">Telegram @fly402deal</a>
+        <a href="/api/v1/trust">Trust &amp; SLA</a>
+        <a href="/.well-known/x402">x402 Manifest</a>
+        <a href="/.well-known/ucp.json">UCP 1.0</a>
         <a href="/openapi.json">OpenAPI</a>
-        <a href="/llms.txt">AI Agents (x402 / MCP)</a>
+        <a href="/llms.txt">llms.txt</a>
+        <a href="/sitemap.xml">105 Routes</a>
       </div>
     </div>
   </footer>
