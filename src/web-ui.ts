@@ -480,6 +480,7 @@ export function renderHumanTravelUiHtml(config: AppConfig): string {
       </a>
       <nav class="nav-links">
         <a href="#deals">Today's Deals</a>
+        <a href="/tr">Türkçe Rotalar</a>
         <a href="/guides/ai-agent-flight-search-x402">Guides</a>
         <a href="/llms.txt">Developers &amp; MCP</a>
       </nav>

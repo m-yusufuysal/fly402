@@ -1,6 +1,7 @@
 import { buildFlightAffiliateLinks } from "./affiliate.js";
 import { getAirportByIata, haversineDistanceKm } from "./airports.js";
 import type { AppConfig } from "./config.js";
+import { TURKISH_FLIGHT_ROUTES } from "./geo-tr.js";
 import { computeFlightDealMetrics } from "./services.js";
 
 export interface FeaturedFlightRoute {
@@ -182,6 +183,12 @@ export function buildSitemapXml(config: AppConfig): string {
     })),
     ...FEATURED_FLIGHT_ROUTES.map((r) => ({
       loc: `${config.publicBaseUrl}/routes/${r.slug}`,
+      priority: "0.85",
+      changefreq: "daily",
+    })),
+    { loc: `${config.publicBaseUrl}/tr`, priority: "0.9", changefreq: "daily" },
+    ...TURKISH_FLIGHT_ROUTES.map((r) => ({
+      loc: `${config.publicBaseUrl}/tr/${r.slug}`,
       priority: "0.85",
       changefreq: "daily",
     })),

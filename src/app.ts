@@ -29,6 +29,7 @@ import {
   renderGeoGuideHtml,
   renderRoutePageHtml,
 } from "./geo.js";
+import { renderTurkishHubHtml, renderTurkishRouteHtml } from "./geo-tr.js";
 import {
   broadcastTopStealDeals,
   getAllHubStealDeals,
@@ -936,6 +937,25 @@ export function createApp(options: CreateAppOptions): Express {
     const html = renderRoutePageHtml(String(req.params.slug || ""), config);
     if (!html) {
       res.status(404).json({ error: "ROUTE_NOT_FOUND", message: "Route page not found. See /sitemap.xml." });
+      return;
+    }
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.send(html);
+    trackFree(req, t0);
+  });
+
+  app.get("/tr", (req, res) => {
+    const t0 = Date.now();
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.send(renderTurkishHubHtml(config));
+    trackFree(req, t0);
+  });
+
+  app.get("/tr/:slug", (req, res) => {
+    const t0 = Date.now();
+    const html = renderTurkishRouteHtml(String(req.params.slug || ""), config);
+    if (!html) {
+      res.status(404).json({ error: "ROUTE_NOT_FOUND", message: "Türkçe rota bulunamadı. /tr sayfasına bakın." });
       return;
     }
     res.setHeader("Content-Type", "text/html; charset=utf-8");
