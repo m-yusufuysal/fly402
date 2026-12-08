@@ -1,12 +1,12 @@
 {
-  "name": "fly402-travel-mcp",
+  "name": "@baseguard1324/fly402-oracle",
   "version": "1.1.0",
-  "mcpName": "xyz.baseguard/fly402-travel-mcp",
+  "mcpName": "xyz.baseguard/fly402-oracle",
   "description": "Fly402 — Autonomous AI-Agent Flight & Hotel Deal Oracle + Dual-Affiliate Commission Engine (Base & Solana x402 v2 + Remote MCP + UCP 1.0).",
   "type": "module",
   "main": "dist/server.js",
   "bin": {
-    "fly402-travel-mcp": "./dist/mcp-stdio.js"
+    "fly402-oracle": "./dist/mcp-stdio.js"
   },
   "repository": {
     "type": "git",
