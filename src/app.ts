@@ -619,7 +619,7 @@ export function createApp(options: CreateAppOptions): Express {
     res.send(FAVICON_SVG);
   });
 
-  app.get("/api/v1/health", (req, res) => {
+  app.get(["/health", "/healthz", "/api/v1/health"], (req, res) => {
     const t0 = Date.now();
     res.json({
       status: "ok",
