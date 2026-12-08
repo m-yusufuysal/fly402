@@ -1,13 +1,24 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "xyz.baseguard/fly402-flight-oracle",
-  "description": "5 x402 Base flight & hotel deal APIs ($0.001-$0.02 USDC) with dual Travelpayouts & Travala links.",
-  "version": "1.0.0",
-  "websiteUrl": "https://fly.baseguard.xyz",
+  "name": "xyz.baseguard/fly402-travel-mcp",
+  "title": "Fly402 — Autonomous Flight & Hotel Deal Oracle (x402 v2 + MCP)",
+  "description": "Search live cheap flights, hotel deals, 1-call trip bundles (flight + hotel + eSIM + transfer), and Ed25519-signed deal grades via Base & Solana USDC x402 v2 with Paid-on-Proof $0 failure guarantee.",
+  "version": "1.1.0",
   "repository": {
     "url": "https://github.com/m-yusufuysal/fly402",
     "source": "github"
   },
+  "websiteUrl": "https://fly.baseguard.xyz",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "fly402-travel-mcp",
+      "version": "1.1.0",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ],
   "remotes": [
     {
       "type": "streamable-http",

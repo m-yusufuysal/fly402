@@ -1390,6 +1390,18 @@ export function createApp(options: CreateAppOptions): Express {
       bookingShortcuts: {
         flight: flightData?.offers[0]?.bookingLinks ?? null,
         hotel: hotelData?.hotels[0]?.bookingLinks ?? null,
+        esim: {
+          provider: "Airalo eSIM",
+          label: `Instant eSIM data for ${destination}`,
+          url: `https://www.airalo.com/?ref=${encodeURIComponent(config.affiliate.travelpayoutsMarker || "818451")}&utm_source=fly402&utm_medium=agent_bundle`,
+          category: "esim",
+        },
+        airportTransfer: {
+          provider: "Kiwitaxi Airport Transfer",
+          label: `Private airport transfer from ${destination}`,
+          url: `https://kiwitaxi.com/?marker=${encodeURIComponent(config.affiliate.travelpayoutsMarker || "818451")}&utm_source=fly402`,
+          category: "airport_transfer",
+        },
       },
     });
   });

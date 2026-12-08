@@ -1,9 +1,19 @@
 {
-  "name": "fly402-agent-api",
-  "version": "1.0.0",
-  "description": "Fly402 — Autonomous AI-Agent Flight & Hotel Deal Oracle + Dual-Affiliate Commission Engine (Base Mainnet x402 v2 + Remote MCP + ClawHub Skill).",
+  "name": "fly402-travel-mcp",
+  "version": "1.1.0",
+  "mcpName": "xyz.baseguard/fly402-travel-mcp",
+  "description": "Fly402 — Autonomous AI-Agent Flight & Hotel Deal Oracle + Dual-Affiliate Commission Engine (Base & Solana x402 v2 + Remote MCP + UCP 1.0).",
   "type": "module",
   "main": "dist/server.js",
+  "bin": {
+    "fly402-travel-mcp": "./dist/mcp-stdio.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/m-yusufuysal/fly402.git"
+  },
+  "homepage": "https://fly.baseguard.xyz",
+  "license": "MIT",
   "files": [
     "dist",
     "README.md",
