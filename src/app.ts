@@ -250,7 +250,6 @@ function x402V2BridgeMiddleware(config: AppConfig, metrics: MetricsTracker) {
           const reqHdr = buildX402V2PaymentRequiredHeader(config, cleanPath);
           res.setHeader("PAYMENT-REQUIRED", reqHdr);
           res.setHeader("X-PAYMENT-REQUIRED", reqHdr);
-          res.setHeader("WWW-Authenticate", `X402 requirements="${reqHdr}"`);
         }
         metrics.record({
           timestamp: new Date().toISOString(),
@@ -1059,7 +1058,6 @@ export function createApp(options: CreateAppOptions): Express {
       const reqHdr = buildX402V2PaymentRequiredHeader(config, spec.path);
       res.setHeader("PAYMENT-REQUIRED", reqHdr);
       res.setHeader("X-PAYMENT-REQUIRED", reqHdr);
-      res.setHeader("WWW-Authenticate", `X402 requirements="${reqHdr}"`);
       res.status(402).json({
         x402Version: 2,
         error: "PAYMENT-SIGNATURE header is required (use POST with JSON body)",
