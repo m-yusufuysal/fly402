@@ -537,6 +537,29 @@ export function createApp(options: CreateAppOptions): Express {
     trackFree(req, t0);
   });
 
+  // Clean branded affiliate redirect: /go/LHR-BCN -> live marker=818451 direct flight deal
+  app.get("/go/:pair", async (req, res) => {
+    const t0 = Date.now();
+    const match = String(req.params.pair || "")
+      .trim()
+      .toUpperCase()
+      .match(/^([A-Z]{3})-([A-Z]{3})$/);
+    if (!match) {
+      res.redirect(302, "/");
+      trackFree(req, t0);
+      return;
+    }
+    const [, origin, dest] = match;
+    const hubData = await getHubStealDeals(origin, config, cache, fetchImpl);
+    const deal = hubData.deals.find((d) => d.destination === dest);
+    trackFree(req, t0);
+    if (deal?.bookingLinks?.travelpayouts?.url) {
+      res.redirect(302, deal.bookingLinks.travelpayouts.url);
+      return;
+    }
+    res.redirect(302, `/routes/${origin.toLowerCase()}-to-${dest.toLowerCase()}`);
+  });
+
   const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#070b14"/><path d="M52 18L12 31l15 6 6 15 19-34z" fill="#38bdf8"/><path d="M27 37l25-19-19 34-6-15z" fill="#34d399"/></svg>`;
   app.get(["/favicon.svg", "/favicon.ico"], (_req, res) => {
     res.setHeader("Content-Type", "image/svg+xml");

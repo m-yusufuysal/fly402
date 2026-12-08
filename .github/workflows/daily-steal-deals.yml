@@ -1,8 +1,6 @@
-name: Daily Fly402 Steal Deals Broadcast
+name: Manual Fly402 Steal Deals Broadcast
 
 on:
-  schedule:
-    - cron: "0 9 * * *"
   workflow_dispatch:
 
 jobs:

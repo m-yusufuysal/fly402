@@ -170,9 +170,9 @@ export async function broadcastTopStealDeals(
 
   const lines = top.map(
     (d, i) =>
-      `${i + 1}. [${d.dealGrade}] ${d.origin} -> ${d.destination} (${d.destinationCity}) — $${d.price} USD | ${d.airline} (${d.stops === 0 ? "Direct" : `${d.stops} stop`}) | ${d.departDate}\n   Book: ${d.bookingLinks.travelpayouts.url}`
+      `${i + 1}. [${d.dealGrade}] ${d.origin} -> ${d.destination} (${d.destinationCity}) — $${d.price} USD | ${d.airline} (${d.stops === 0 ? "Direct" : `${d.stops} stop`}) | ${d.departDate}\n   Book: ${config.publicBaseUrl}/go/${d.origin}-${d.destination}`
   );
-  const message = `✈️ Fly402 Today's Top Flight Steals\n\n${lines.join("\n\n")}\n\nSearch more: ${config.publicBaseUrl}`;
+  const message = `✈️ Fly402 Today's Top Flight Steals\n\n${lines.join("\n\n")}\n\nAll live deals: ${config.publicBaseUrl}`;
 
   let telegramStatus: number | null = null;
   let discordStatus: number | null = null;
