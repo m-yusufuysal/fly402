@@ -1021,7 +1021,9 @@ export function createApp(options: CreateAppOptions): Express {
   // ---------------------------------------------------------------------------
   // Remote MCP JSON-RPC 2.0 Server (POST /mcp) — 7 Tools
   // ---------------------------------------------------------------------------
-  app.post("/mcp", (req, res) => {
+  type McpRes = { status: (code: number) => McpRes; json: (b: unknown) => unknown; end: () => unknown };
+  const MCP_PROTOCOL_VERSIONS = ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"];
+  const handleMcpSingle = (req: { body: unknown }, res: McpRes): void => {
     const body = req.body as {
       jsonrpc?: string;
       id?: string | number | null;
@@ -1139,7 +1141,62 @@ export function createApp(options: CreateAppOptions): Express {
       id,
       error: { code: -32601, message: `Unsupported MCP method: ${String(method)}` },
     });
-  });
+  };
+
+  // Spec-compliant MCP front: ping, notifications (202), resources/prompts lists, version negotiation, batches.
+  const mcpDispatch = (msg: unknown): unknown | null => {
+    const rpc = (msg ?? {}) as { id?: string | number | null; method?: string; params?: { protocolVersion?: string } };
+    const id = rpc.id ?? null;
+    const method = typeof rpc.method === "string" ? rpc.method : "";
+    if (method.startsWith("notifications/") || (rpc.id === undefined && method && method !== "initialize")) return null;
+    if (method === "ping") return { jsonrpc: "2.0", id, result: {} };
+    if (method === "resources/list") return { jsonrpc: "2.0", id, result: { resources: [] } };
+    if (method === "resources/templates/list") return { jsonrpc: "2.0", id, result: { resourceTemplates: [] } };
+    if (method === "prompts/list") return { jsonrpc: "2.0", id, result: { prompts: [] } };
+    if (method === "logging/setLevel") return { jsonrpc: "2.0", id, result: {} };
+    if (method === "initialize") {
+      const requested = rpc.params?.protocolVersion;
+      return {
+        jsonrpc: "2.0",
+        id,
+        result: {
+          protocolVersion: requested && MCP_PROTOCOL_VERSIONS.includes(requested) ? requested : "2025-06-18",
+          capabilities: { tools: { listChanged: false }, resources: {}, prompts: {}, logging: {} },
+          serverInfo: { name: "fly402-flight-oracle", title: "Fly402 Flight & Hotel Deal Oracle", version: config.serviceVersion },
+          instructions: "Call fly402_samples first (free). Paid tools settle via x402 USDC.",
+        },
+      };
+    }
+    if (!method) return { jsonrpc: "2.0", id, error: { code: -32600, message: "Invalid Request: missing method" } };
+    let out: unknown = null;
+    const capture: McpRes = {
+      status() { return capture; },
+      json(b: unknown) { out = b; return capture; },
+      end() { return capture; },
+    };
+    handleMcpSingle({ body: msg }, capture);
+    return out;
+  };
+  const mcpHttp = (req: express.Request, res: express.Response, next?: express.NextFunction) => {
+    const b = req.body as unknown;
+    if (next && !(Array.isArray(b) || (b && typeof b === "object" && (b as { jsonrpc?: string }).jsonrpc === "2.0"))) {
+      next();
+      return;
+    }
+    res.setHeader("MCP-Protocol-Version", String(req.header("mcp-protocol-version") || "2025-06-18"));
+    if (Array.isArray(b)) {
+      const results = b.slice(0, 20).map((m) => mcpDispatch(m)).filter((x) => x !== null);
+      if (results.length === 0) { res.status(202).end(); return; }
+      res.json(results);
+      return;
+    }
+    const r = mcpDispatch(b);
+    if (r === null) { res.status(202).end(); return; }
+    res.json(r);
+  };
+  app.post("/mcp", (req, res) => mcpHttp(req, res));
+  // Some agent directories POST JSON-RPC to the site root instead of /mcp.
+  app.post("/", (req, res, next) => mcpHttp(req, res, next));
 
   // ---------------------------------------------------------------------------
   // Paid x402 v2 + v1 Routes (5 Endpoints)
